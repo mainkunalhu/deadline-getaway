@@ -2,23 +2,23 @@
 
 **One car. An entire city against you.**
 
-A pixel-art car survival game built with vanilla TypeScript, Vite and Three.js. Outdrive escalating police waves, fire the roof gun, collect supplies and upgrade your ride. Explore 36 city districts, neighborhood gardens and a working coastline through a five-minute day/night cycle.
+A pixel-art car survival game built on Vite's vanilla template with TypeScript game modules and Three.js. Outdrive escalating police waves, fire the roof gun, collect supplies and upgrade your ride. Explore 36 city districts, neighborhood gardens and a working coastline through a five-minute day/night cycle.
 
 ## Watch the demo
 
 <p align="center">
-  <a href="https://raw.githubusercontent.com/mainkunalhu/deadline-getaway/main/docs/demo/deadline-social-vertical.mp4">
-    <img src="docs/demo/deadline-preview.gif" width="360" alt="DEADLINE gameplay: police pursuit, Wave 02 interceptors, the daytime coast and night driving" />
+  <a href="https://raw.githubusercontent.com/mainkunalhu/deadline-getaway/main/docs/demo/deadline-gameplay.mp4">
+    <img src="docs/demo/deadline-preview.gif" width="800" alt="DEADLINE widescreen gameplay: driving through Copperline City, fighting police and reaching the waterfront" />
   </a>
 </p>
 
-[Watch / download the social demo](https://raw.githubusercontent.com/mainkunalhu/deadline-getaway/main/docs/demo/deadline-social-vertical.mp4) · [Poster](docs/demo/poster.jpg) · [Recording details](docs/demo/README.md)
+[Watch / download the gameplay video](https://raw.githubusercontent.com/mainkunalhu/deadline-getaway/main/docs/demo/deadline-gameplay.mp4) · [Poster](docs/demo/poster.jpg) · [Recording details](docs/demo/README.md)
 
-24 seconds · 1080 × 1920 · 9:16 · 30 fps · original synthesized soundtrack and burned-in captions. The preview above is a smaller, silent GIF; the MP4 includes audio.
+43.2 seconds · 1920 × 1080 · 16:9 · 30 fps · silent. One continuous keyboard-driven run with street turns, braking, combat, upgrade choices and a waterfront escape. The game fills the frame, with its normal HUD and no added text bars, background or music. The preview above is a smaller GIF excerpt.
 
 ## Run locally with Bun
 
-Use [Bun](https://bun.sh/) 1.4.4 or newer. The project follows Vite's `vanilla-ts` template, with the game and its assets included.
+Use [Bun](https://bun.sh/) 1.4.4 or newer. The project uses the official Vite `vanilla` template: `index.html` loads the JavaScript entry point at `src/main.js`, which imports the styles and existing TypeScript game at `src/game.ts`. The game, art, interface and controls are preserved.
 
 ```sh
 bun install
@@ -35,7 +35,7 @@ Open http://localhost:4173/. `bun run dev -- --port 4173 --strictPort` is an equ
 | `bun run preview` | Serve the production build locally |
 | `bun run test` | Run the simulation, controls and day/night unit tests |
 | `bun run test:browser` | Run the Playwright browser suite |
-| `bun run demo:record` | Record and encode the social demo; see recording details |
+| `bun run demo:record` | Record and encode the silent 16:9 gameplay video; see recording details |
 | `bun run assets` | Regenerate art with the optional external toolkit |
 
 ## Deploy to Vercel

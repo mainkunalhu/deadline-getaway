@@ -1,23 +1,18 @@
-# DEADLINE social demo
+# DEADLINE gameplay video
 
-[Watch / download the MP4](deadline-social-vertical.mp4) · [Animated README preview](deadline-preview.gif) · [Poster](poster.jpg)
+[Watch / download the MP4](deadline-gameplay.mp4) · [Animated README preview](deadline-preview.gif) · [Poster](poster.jpg)
 
-The upload file is `deadline-social-vertical.mp4`: 1080 × 1920, 9:16, 24 seconds, 30 fps, H.264 video and AAC stereo audio at 48 kHz. It includes captions and an original synthesized music bed. The MP4 is prepared for streaming with its metadata at the beginning of the file.
+The upload file is `deadline-gameplay.mp4`: 43.2 seconds, 1920 × 1080, 16:9, 30 fps, H.264 video. It is silent, with **no audio stream**. The MP4 is prepared for streaming with its metadata at the beginning of the file.
 
-| Time | Gameplay |
-| --- | --- |
-| 00:00–00:04 | Dusk driving, roof-gun fire, a three-cruiser pursuit and an upgrade choice |
-| 00:04–00:08 | Wave 02 — Interceptors announcement and upgraded firepower |
-| 00:08–00:16 | Daytime coastal drive past surf, fishing piers and the lighthouse |
-| 00:16–00:24 | Night driving through Copperline, lights and another police chase |
+The world fills the entire landscape frame. Only the game's normal HUD and upgrade screen appear; there are no added title bars, captions, borders, colored backgrounds or end cards.
 
-This is a gameplay montage. Development tools stage each shot's starting position and fixed lighting; driving, pursuit, bullets, collisions, effects and HUD come from the real simulation. The first wave is cleared through combat before the upgrade starts Wave 02. Capture advances the game's animation loop exactly 1/30 second per frame to avoid rendering stalls in the export.
+This is one continuous run, recorded from a rehearsed sequence of real keyboard events. The driver turns through different streets, makes lane corrections, releases the keys to brake, fires when police approach, briefly drifts and boosts, then reaches the waterfront and turns back toward the city. Three waves clear through normal combat, and the recorder presses `1` after showing each genuine upgrade choice for one second. The take ends in Wave 04, with 20 police units defeated. Police, pickups, damage, resources and the day/night cycle all follow the normal game rules.
 
-The soundtrack is generated locally by `scripts/record-demo.mjs`: a 120 BPM E-minor synth pattern with bass, arpeggio, kick, snare and hats. It uses no third-party recordings. The GIF is a silent 13-second highlights loop, reduced to 324 × 576 at 6 fps for the README.
+The recorder uses the development debug handle only to read the run state. It does not steer toward waypoints, replace simulation methods, teleport cars, stage enemies or refill resources. The animation loop and HUD animations advance on the capture clock so slow rendering cannot create pauses in the export. The GIF is a continuous 10-second excerpt at 640 × 360 and 8 fps.
 
 ## Re-record
 
-Install Bun, Playwright Chromium and `ffmpeg`, then start the development server:
+Install Bun, Playwright Chromium, `ffmpeg` and `ffprobe`, then start the development server:
 
 ```sh
 bun install
@@ -31,4 +26,6 @@ In a second terminal:
 bun run demo:record
 ```
 
-Outputs replace the MP4, GIF and poster in this directory. Raw frames, the synthesized WAV and capture evidence stay in the ignored `artifacts/demo-recording/` directory. `DEADLINE_URL` can select a different local development server. `bun run demo:record --preview` captures framing samples without encoding, and `bun run demo:record --encode-only` rebuilds exports from existing captured frames.
+Outputs replace the MP4, GIF and poster in this directory. Raw frames, input logs, run samples and export metadata stay in the ignored `artifacts/demo-gameplay/` directory. `DEADLINE_URL` can select a different local development server. `bun run demo:record --preview` rehearses the full take and saves framing samples without encoding; `bun run demo:record --encode-only` rebuilds exports from the saved frames.
+
+The script verifies that the game fills the viewport, the opening wave clears naturally, the browser reports no errors, and the finished MP4 contains exactly one 1920 × 1080 video stream at 30 fps with the expected frame count and no audio.

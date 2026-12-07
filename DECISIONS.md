@@ -30,10 +30,10 @@ The sprite-stacking repository's `articulate.py` sculpts vehicles and props and 
 
 ## Build and publishing
 
-- The project follows the official Vite `vanilla-ts` scaffold, generated with `bun create vite ... --template vanilla-ts`. Vite 8 and TypeScript 7 provide the build; Bun 1.4.4 and `bun.lock` define the package workflow. `start` and `dev` both run Vite, `build` type-checks and bundles, and `preview` serves the production output.
+- The application scaffold follows the official Vite `vanilla` template, generated with `bun create vite ... --template vanilla`. `index.html` loads `src/main.js`, which imports the existing styles and typed game in `src/game.ts`. The template changes only the application entry; gameplay, interface and assets are preserved. Vite 8 and TypeScript 7 provide the build; Bun 1.4.4 and `bun.lock` define the package workflow. `start` and `dev` both run Vite, `build` type-checks and bundles, and `preview` serves the production output.
 - `vercel.json` selects the Vite framework, installs with Bun's frozen lockfile, builds with `bun run build` and serves `dist/`. Deployment requires no backend, environment variables or skill repositories.
 - The public repository includes game source, generated runtime art, reproducible art/capture scripts, tests, selected screenshots and the social demo. Skill checkouts, Python environments, dependency folders, raw captures, build output and handoffs are ignored.
-- The 24-second 9:16 demo captures real simulation frames at 30 fps with staged shot starts and fixed day/night lighting. Its music is synthesized locally; only the finished MP4, GIF and poster are included.
+- The 16:9 demo is a continuous keyboard replay at 1920×1080 and 30 fps, including varied street turns, braking, combat, a natural upgrade choice and the waterfront. Capture never changes simulation state or replaces controls, and the normal day/night cycle continues. The export contains no audio, added text bars or background; only the finished MP4, GIF and poster are included.
 
 ## Coastal world expansion
 
