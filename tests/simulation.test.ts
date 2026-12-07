@@ -66,6 +66,7 @@ function drivingSimulation(heading = 0) {
   const sim = new Simulation({ buildings: [], districts: [], obstacles: [] });
   sim.start();
   sim.player.heading = heading;
+  sim.enemies = [];
   sim.pickups = [];
   sim.spawnTimer = Infinity;
   return sim;
@@ -163,17 +164,18 @@ test('clearing the opening response announces a harder interceptor wave after th
   assert.equal(sim.enemies[0].role, 'interceptor');
 });
 
-test('heavy response deploys a command van and an armored convoy', () => {
+test('heavy response deploys the Warden and an armored convoy', () => {
   const sim = drivingSimulation();
   for (let wave = 2; wave <= 5; wave++) {
     sim.phase = 'upgrade';
-    sim.chooseUpgrade('gun');
+    sim.chooseUpgrade(wave === 5 ? 'armor' : 'gun');
   }
   for (let i = 0; i < 5; i++) sim.spawnEnemy();
-  assert.equal(sim.waveName, 'HEAVY RESPONSE');
-  assert.equal(sim.enemies[0].kind, 'van');
-  assert.ok(sim.enemies[0].maxHealth > 200);
-  assert.equal(sim.enemies.filter(enemy => enemy.kind === 'van').length, 3);
+  assert.equal(sim.waveName, 'THE WARDEN');
+  assert.equal(sim.enemies[0].kind, 'boss');
+  assert.equal(sim.enemies[0].maxHealth, 720);
+  assert.ok(sim.enemies.some(enemy => enemy.kind === 'van'));
+  assert.ok(sim.enemies.some(enemy => enemy.kind === 'transport'));
 });
 
 test('the promenade stops both the player and police before the ocean', () => {
@@ -195,6 +197,7 @@ test('expanded-world police spawns stay on clear land near the city edge', () =>
   sim.start();
   sim.player.x = COAST_X - 10;
   sim.player.z = WORLD_LIMIT - 12;
+  sim.enemies = [];
   for (let i = 0; i < 12; i++) sim.spawnEnemy();
   assert.equal(sim.enemies.length, 12);
   for (const enemy of sim.enemies) {

@@ -1,0 +1,3 @@
+[test]
+# Playwright owns browser specs; plain `bun test` runs the unit suite.
+pathIgnorePatterns = ["tests/browser/**", "pixelcore/**", "sprite-stacking/**", "threejs-skills/**"]

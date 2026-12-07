@@ -1,7 +1,8 @@
 import { makeRng } from './rng';
+import { POLICE_VEHICLES, playerCar, type PlayerCarId, type PoliceKind, type VehicleKind, type VehicleModel } from './vehicles';
 import { WORLD_LIMIT, COAST_X, STREETS, hasDrivingLine, hasLineOfSight, pointBlocked, segmentBox, findStreetPath, type WorldData } from './world-data';
 
-export type Phase = 'menu' | 'playing' | 'paused' | 'upgrade' | 'gameover';
+export type Phase = 'menu' | 'playing' | 'paused' | 'upgrade' | 'gameover' | 'victory';
 export type SupplyType = 'fuel' | 'ammo' | 'repair';
 export interface Controls {
   throttle: number;
@@ -21,17 +22,19 @@ export interface Car {
   heading: number;
   health: number;
   maxHealth: number;
-  kind: 'hero' | 'police' | 'van';
-  role: 'pursuit' | 'interceptor' | 'heavy';
+  kind: VehicleKind;
+  model: VehicleModel;
+  role: 'pursuit' | 'interceptor' | 'heavy' | 'blocker' | 'escort' | 'boss';
+  radius: number;
   hitTimer: number;
   path: { x: number; z: number }[];
   pathTimer: number;
   stuckTimer: number;
 }
 export interface Pickup { id: number; x: number; z: number; kind: SupplyType; age: number }
-export interface Bullet { id: number; x: number; z: number; px: number; pz: number; vx: number; vz: number; life: number; damage: number }
+export interface Bullet { id: number; x: number; z: number; px: number; pz: number; vx: number; vz: number; life: number; damage: number; enemy?: boolean; pierce?: number; hitIds?: number[] }
 export interface GameEvent {
-  type: 'shot' | 'hit' | 'explode' | 'pickup' | 'wave' | 'waveClear' | 'collision' | 'skid' | 'empty' | 'gameover';
+  type: 'shot' | 'hit' | 'explode' | 'pickup' | 'wave' | 'waveClear' | 'collision' | 'skid' | 'empty' | 'gameover' | 'bossWarning' | 'bossDefeated';
   x: number;
   z: number;
   angle?: number;
@@ -41,16 +44,27 @@ export interface GameEvent {
 export const EMPTY_CONTROLS: Controls = { throttle: 0, steer: 0, drift: false, boost: false, fire: false, aim: null };
 const STARTING_AMMO = 84;
 export const WAVE_DEFINITIONS = [
-  { name: 'FIRST RESPONSE', modifier: '3 cruisers · clear the streets', total: 3, active: 3, interval: 1.8 },
-  { name: 'INTERCEPTORS', modifier: 'Fast pursuit · predictive flanking', total: 7, active: 5, interval: 1.4 },
-  { name: 'ARMORED RESPONSE', modifier: 'Armored vans · harder impacts', total: 10, active: 7, interval: 1.2 },
+  { name: 'FIRST RESPONSE', modifier: 'Cruisers · coupes join the response', total: 7, active: 4, interval: 1.5 },
+  { name: 'INTERCEPTORS', modifier: 'Fast coupes · riot SUV roadblocks', total: 9, active: 5, interval: 1.4 },
+  { name: 'ARMORED RESPONSE', modifier: 'Transports · armored van support', total: 11, active: 7, interval: 1.2 },
   { name: 'HOT PURSUIT', modifier: 'Relentless spawns · faster units', total: 13, active: 8, interval: 1.0 },
-  { name: 'HEAVY RESPONSE', modifier: 'Elite command van · armored convoy', total: 16, active: 10, interval: 0.8 },
+  { name: 'THE WARDEN', modifier: 'Command siege rig · dodge the marked charge', total: 7, active: 5, interval: 1.4 },
 ] as const;
 export const UPGRADES = [
-  { id: 'gun', name: 'HOT LEAD', tag: 'FIREPOWER', description: '25% more damage. Make every round count.', detail: '+25% gun damage', icon: 'crosshair' },
-  { id: 'armor', name: 'IRON HIDE', tag: 'SURVIVABILITY', description: 'A tougher shell for a rougher night.', detail: '+25 max armor · full repair', icon: 'shield' },
-  { id: 'engine', name: 'AFTERBURNER', tag: 'PERFORMANCE', description: 'More speed. Less fuel. Leave them behind.', detail: '+12% speed · −15% fuel use', icon: 'bolt' },
+  { id: 'gun', name: 'HOT LEAD', tag: 'FIREPOWER', detail: '+25% damage per tier', icon: 'crosshair', maxTier: 3 },
+  { id: 'rapid', name: 'OVERDRIVE', tag: 'FIRE RATE', detail: '+18% fire rate per tier', icon: 'bolt', maxTier: 3 },
+  { id: 'pierce', name: 'NEEDLEPOINT', tag: 'PENETRATION', detail: '+1 target pierced per round', icon: 'arrow', maxTier: 2 },
+  { id: 'twin', name: 'TWIN FANG', tag: 'DUAL BARRELS', detail: 'Two barrels · two rounds per burst', icon: 'ammo', maxTier: 1 },
+  { id: 'ammo', name: 'BELT FED', tag: 'AMMUNITION', detail: '+40 capacity · full ammo refill', icon: 'ammo', maxTier: 3 },
+  { id: 'armor', name: 'IRON HIDE', tag: 'SURVIVABILITY', detail: '+25 max armor · full repair', icon: 'shield', maxTier: 3 },
+  { id: 'engine', name: 'AFTERBURNER', tag: 'PERFORMANCE', detail: '+12% speed · −15% fuel use', icon: 'bolt', maxTier: 3 },
+  { id: 'handling', name: 'RALLY KIT', tag: 'HANDLING / NITRO', detail: '+15% turn · +25 nitro · +20% recharge', icon: 'drift', maxTier: 3 },
+] as const;
+export const SERVICE_UPGRADES = [
+  { id: 'repair', name: 'BODY SHOP', tag: 'PIT SERVICE', detail: 'Restore all armor', icon: 'repair', maxTier: 0 },
+  { id: 'refuel', name: 'FULL TANK', tag: 'PIT SERVICE', detail: 'Refill fuel for the next wave', icon: 'fuel', maxTier: 0 },
+  { id: 'restock', name: 'REARM', tag: 'PIT SERVICE', detail: 'Refill all ammunition', icon: 'ammo', maxTier: 0 },
+  { id: 'recharge', name: 'NITRO FLUSH', tag: 'PIT SERVICE', detail: 'Refill nitro and +250 score', icon: 'bolt', maxTier: 0 },
 ] as const;
 
 export const clamp = (x: number, min: number, max: number) => Math.max(min, Math.min(max, x));
@@ -70,10 +84,11 @@ export function segmentCircle(ax: number, az: number, bx: number, bz: number, cx
 }
 
 function createCar(id: number, kind: Car['kind'], x: number, z: number, heading: number, health: number): Car {
-  return { id, kind, role: kind === 'van' ? 'heavy' : 'pursuit', x, z, vx: 0, vz: 0, heading, health, maxHealth: health, hitTimer: 0, path: [], pathTimer: 0, stuckTimer: 0 };
+  return { id, kind, model: kind, radius: kind === 'hero' ? 1.65 : POLICE_VEHICLES[kind].radius, role: kind === 'hero' ? 'pursuit' : POLICE_VEHICLES[kind].role, x, z, vx: 0, vz: 0, heading, health, maxHealth: health, hitTimer: 0, path: [], pathTimer: 0, stuckTimer: 0 };
 }
 
 export class Simulation {
+  selectedCar: PlayerCarId = 'hero';
   phase: Phase = 'menu';
   player = createCar(0, 'hero', 0, 0, -Math.PI * 0.65, 100);
   enemies: Car[] = [];
@@ -98,6 +113,14 @@ export class Simulation {
   supplyTimer = 8;
   nextId = 1;
   damage = 18;
+  upgradeTiers: Record<string, number> = {};
+  handlingMultiplier = 1;
+  maxNitro = 100;
+  bossState: 'pursuit' | 'chargeWarning' | 'charge' | 'volleyWarning' | 'recovery' = 'pursuit';
+  bossTimer = 4;
+  bossAttack = 0;
+  bossAngle = 0;
+  bossDefeated = false;
   speedMultiplier = 1;
   economy = 1;
   fuelEmptyTimer = 0;
@@ -113,13 +136,25 @@ export class Simulation {
 
   constructor(public world: WorldData) { this.preview(); }
 
-  get waveDefinition() { return WAVE_DEFINITIONS[Math.min(this.wave - 1, WAVE_DEFINITIONS.length - 1)]; }
+  get waveDefinition() { return WAVE_DEFINITIONS[(this.wave - 1) % WAVE_DEFINITIONS.length]; }
+  get carDefinition() { return playerCar(this.selectedCar); }
+  get boss() { return this.enemies.find(e => e.kind === 'boss' && e.health > 0); }
+  get fireInterval() { return 0.17 / (this.carDefinition.fireRate * 1.18 ** (this.upgradeTiers.rapid ?? 0)); }
+  get turretTier() { return 1 + ['gun', 'rapid', 'pierce', 'twin'].reduce((n, id) => n + (this.upgradeTiers[id] ?? 0), 0); }
+  get upgradeChoices() {
+    const offset = ((this.wave - 1) * 3) % UPGRADES.length;
+    const ordered = [...UPGRADES.slice(offset), ...UPGRADES.slice(0, offset)];
+    const eligible = ordered.filter(u => (this.upgradeTiers[u.id] ?? 0) < u.maxTier);
+    return [...eligible, ...SERVICE_UPGRADES].slice(0, 4);
+  }
   get waveName() { return this.waveDefinition.name; }
   get waveModifier() { return this.waveDefinition.modifier; }
   get maxActiveEnemies() { return Math.min(14, this.waveDefinition.active + Math.max(0, this.wave - 5)); }
   get spawnInterval() { return Math.max(0.6, this.waveDefinition.interval - Math.max(0, this.wave - 5) * 0.04); }
 
   preview() {
+    this.player = createCar(0, 'hero', 0, 0, -Math.PI * 0.65, this.carDefinition.health);
+    this.player.model = this.selectedCar;
     this.enemies = [createCar(this.nextId++, 'police', -17, 1, -1.35, 54), createCar(this.nextId++, 'police', 1, -21, -0.1, 54)];
     this.pickups = [
       { id: this.nextId++, kind: 'fuel', x: -1, z: 16, age: 0 },
@@ -128,10 +163,17 @@ export class Simulation {
     ];
   }
 
+  selectCar(id: string) {
+    if (this.phase !== 'menu') return;
+    this.selectedCar = playerCar(id).id;
+    this.preview();
+  }
+
   start() {
     this.rng = makeRng(23019);
     this.nextId = 1;
-    this.player = createCar(0, 'hero', 0, 0, -Math.PI * 0.65, 100);
+    this.player = createCar(0, 'hero', 0, 0, -Math.PI * 0.65, this.carDefinition.health);
+    this.player.model = this.selectedCar;
     this.enemies = [];
     this.pickups = [];
     this.bullets = [];
@@ -140,9 +182,12 @@ export class Simulation {
     this.waveIntroTimer = 2.4;
     this.kills = 0; this.score = 0; this.time = 0; this.distance = 0;
     this.fuel = 100; this.ammo = STARTING_AMMO; this.nitro = 100;
-    this.damage = 18; this.speedMultiplier = 1; this.economy = 1;
+    this.damage = 18; this.speedMultiplier = this.carDefinition.speed; this.economy = 1;
+    this.handlingMultiplier = this.carDefinition.handling; this.maxNitro = 100; this.maxAmmo = 132;
+    this.upgradeTiers = {};
+    this.bossDefeated = false; this.bossState = 'pursuit'; this.bossTimer = 4; this.bossAttack = 0;
     this.gunCooldown = 0; this.gunAngle = this.player.heading;
-    this.spawnTimer = 1.9; this.supplyTimer = 8; this.fuelEmptyTimer = 0;
+    this.spawnTimer = 1.5; this.supplyTimer = 8; this.fuelEmptyTimer = 0;
     this.endReason = ''; this.boosting = false; this.drifting = false;
     this.combo = 0; this.comboTimer = 0;
     this.noticeTimer = 0;
@@ -156,6 +201,10 @@ export class Simulation {
       { id: this.nextId++, kind: 'ammo', x: -52, z: 32, age: 0 },
     );
     this.emit('wave', 0, 0, { value: 1 });
+    // Two visible responders, followed by five reinforcements. No opening ambush.
+    this.spawnEnemy(); this.spawnEnemy();
+    Object.assign(this.enemies[0], { x: -23, z: 0, heading: Math.PI / 2 });
+    Object.assign(this.enemies[1], { x: 0, z: -26, heading: 0 });
   }
 
   togglePause() {
@@ -165,16 +214,27 @@ export class Simulation {
 
   chooseUpgrade(id: string) {
     if (this.phase !== 'upgrade') return;
+    const upgrade = [...UPGRADES, ...SERVICE_UPGRADES].find(u => u.id === id);
+    if (!upgrade || (upgrade.maxTier && (this.upgradeTiers[id] ?? 0) >= upgrade.maxTier)) return;
+    if (upgrade.maxTier) this.upgradeTiers[id] = (this.upgradeTiers[id] ?? 0) + 1;
     if (id === 'gun') this.damage *= 1.25;
+    else if (id === 'rapid' || id === 'pierce' || id === 'twin') { /* Applied by the weapon pipeline. */ }
+    else if (id === 'ammo') { this.maxAmmo += 40; this.ammo = this.maxAmmo; }
     else if (id === 'armor') { this.player.maxHealth += 25; this.player.health = this.player.maxHealth; }
     else if (id === 'engine') { this.speedMultiplier *= 1.12; this.economy *= 0.85; }
-    else return;
+    else if (id === 'handling') { this.handlingMultiplier *= 1.15; this.maxNitro += 25; this.nitro = this.maxNitro; }
+    else if (id === 'repair') this.player.health = this.player.maxHealth;
+    else if (id === 'refuel') this.fuel = 100;
+    else if (id === 'restock') this.ammo = this.maxAmmo;
+    else if (id === 'recharge') { this.nitro = this.maxNitro; this.score += 250; }
     this.wave++;
-    this.waveTotal = this.waveDefinition.total + Math.max(0, this.wave - 5) * 3;
+    this.waveTotal = this.waveDefinition.total + Math.floor((this.wave - 1) / 5) * 3;
     this.waveKills = 0; this.waveSpawned = 0;
     this.waveIntroTimer = 2.4;
     this.spawnTimer = 1.9;
+    this.bossDefeated = false; this.bossState = 'pursuit'; this.bossTimer = 4; this.bossAttack = 0;
     this.phase = 'playing';
+    if (this.wave % 5 === 0) this.spawnEnemy();
     this.emit('wave', this.player.x, this.player.z, { value: this.wave });
   }
 
@@ -198,6 +258,10 @@ export class Simulation {
     }
     this.updateGun(dt, input);
     this.updateBullets(dt);
+    if (this.player.health <= 0) {
+      this.end('The Warden cannon found its mark.');
+      return;
+    }
     this.updatePickups(dt);
     this.fuelEmptyTimer = this.fuel <= 0 ? this.fuelEmptyTimer + dt : 0;
     if (this.fuelEmptyTimer > 12) {
@@ -210,7 +274,7 @@ export class Simulation {
       this.spawnTimer = this.spawnInterval;
     }
     if (this.waveKills >= this.waveTotal && this.enemies.length === 0) {
-      this.phase = 'upgrade';
+      this.phase = this.wave === 5 && this.bossDefeated ? 'victory' : 'upgrade';
       this.bullets = [];
       this.fuel = Math.min(100, this.fuel + 12);
       this.ammo = Math.min(this.maxAmmo, this.ammo + 20);
@@ -228,15 +292,15 @@ export class Simulation {
     p.x += p.vx * dt;
     p.z += p.vz * dt;
     this.distance += Math.hypot(p.vx, p.vz) * dt;
-    const impact = this.resolveWorld(p, 1.65);
+    const impact = this.resolveWorld(p, p.radius);
     if (impact > 9 && p.hitTimer <= 0) {
-      p.health -= Math.min(14, (impact - 6) * 0.65);
+      p.health -= Math.min(14, (impact - 6) * 0.65) * this.carDefinition.resistance;
       p.hitTimer = 0.65;
       this.emit('collision', p.x, p.z, { value: impact });
     }
     const speed = Math.hypot(p.vx, p.vz);
     this.fuel = Math.max(0, this.fuel - (0.22 + speed * 0.03 + (this.boosting ? 1.4 : 0)) * this.economy * dt);
-    this.nitro = clamp(this.nitro + (this.boosting ? -32 : 12) * dt, 0, 100);
+    this.nitro = clamp(this.nitro + (this.boosting ? -32 : 12 * 1.2 ** (this.upgradeTiers.handling ?? 0)) * dt, 0, this.maxNitro);
   }
 
   private updateDirectionalDrive(dt: number, input: Controls) {
@@ -252,7 +316,7 @@ export class Simulation {
     if (moving) {
       turn = angleDifference(Math.atan2(drive.x, drive.z), p.heading);
       // Turn from rest and tighten a turn as the car slows down.
-      const turnRate = (this.drifting ? 6.5 : 7.5) - Math.min(1, speed / 24) * 2;
+      const turnRate = ((this.drifting ? 6.5 : 7.5) - Math.min(1, speed / 24) * 2) * this.handlingMultiplier;
       p.heading += clamp(turn, -turnRate * dt, turnRate * dt);
     }
     const forwardX = Math.sin(p.heading), forwardZ = Math.cos(p.heading);
@@ -287,7 +351,7 @@ export class Simulation {
     nextForward *= Math.exp(-drag * dt);
     nextForward = clamp(nextForward, -11 * this.speedMultiplier, maxSpeed);
     side *= Math.exp(-(this.drifting ? 1.25 : 9) * dt);
-    const steerStrength = (this.drifting ? 2.7 : 1.95) * Math.min(1, Math.abs(nextForward) / 7);
+    const steerStrength = (this.drifting ? 2.7 : 1.95) * Math.min(1, Math.abs(nextForward) / 7) * this.handlingMultiplier;
     p.heading += input.steer * steerStrength * dt * (nextForward >= 0 ? 1 : -1);
     p.vx = Math.sin(p.heading) * nextForward + Math.cos(p.heading) * side;
     p.vz = Math.cos(p.heading) * nextForward - Math.sin(p.heading) * side;
@@ -326,12 +390,25 @@ export class Simulation {
 
   private updateEnemies(dt: number) {
     const p = this.player;
-    for (const e of this.enemies) {
+    for (const e of [...this.enemies]) {
+      if (e.health <= 0) continue;
       e.hitTimer = Math.max(0, e.hitTimer - dt);
       e.pathTimer -= dt;
       // Interceptors aim ahead of a moving car and approach from alternating flanks.
       // Fall back to the player's actual position if the intercept point crosses a block.
       let pursuitTarget = { x: p.x, z: p.z };
+      const stats = POLICE_VEHICLES[e.kind as PoliceKind];
+      if (e.role === 'blocker') {
+        const prediction = { x: p.x + p.vx * 1.2, z: p.z + p.vz * 1.2 };
+        if (hasDrivingLine(p, prediction, this.world.obstacles)) pursuitTarget = prediction;
+      }
+      if (e.role === 'escort' && this.boss) {
+        // Transports screen the command rig rather than chasing the player's tail.
+        const boss = this.boss;
+        const side = e.id % 2 ? 1 : -1;
+        const screen = { x: boss.x + Math.cos(boss.heading) * side * 7, z: boss.z - Math.sin(boss.heading) * side * 7 };
+        if (Math.hypot(e.x - p.x, e.z - p.z) > 15 && !pointBlocked(screen.x, screen.z, this.world.obstacles, e.radius)) pursuitTarget = screen;
+      }
       if (e.role === 'interceptor' && Math.hypot(p.vx, p.vz) > 3) {
         const speed = Math.hypot(p.vx, p.vz);
         const flank = e.id % 2 === 0 ? 2.8 : -2.8;
@@ -358,39 +435,46 @@ export class Simulation {
       }
       const desired = Math.atan2(dx, dz);
       const turn = angleDifference(desired, e.heading);
-      const turnRate = e.role === 'interceptor' ? 2.9 : 2.4;
+      const turnRate = e.role === 'interceptor' ? 2.9 : e.role === 'boss' ? 1.15 : e.role === 'escort' ? 1.6 : 2.4;
       e.heading += clamp(turn, -turnRate * dt, turnRate * dt);
-      const targetSpeed = (e.kind === 'van' ? 17 : e.role === 'interceptor' ? 21.5 : 18) + Math.min(7, this.wave * 0.85);
+      const targetSpeed = stats.speed + Math.min(5, this.wave * 0.65);
       const waypointSpeed = direct || e.path.length < 2 ? targetSpeed : Math.min(targetSpeed, 4 + Math.hypot(dx, dz) * 2);
-      const speed = waypointSpeed * Math.max(0.2, 1 - Math.abs(turn) / 3.3);
-      const smoothing = 1 - Math.exp(-(e.role === 'interceptor' ? 4 : 3) * dt);
+      let speed = waypointSpeed * Math.max(0.2, 1 - Math.abs(turn) / 3.3);
+      if (e.role === 'boss') {
+        this.updateBoss(e, dt, direct);
+        if (this.bossState === 'charge') { e.heading = this.bossAngle; speed = 34; }
+        else if (this.bossState !== 'pursuit') speed = 0;
+      }
+      const smoothing = 1 - Math.exp(-(e.role === 'boss' ? 10 : e.role === 'interceptor' ? 4 : 3) * dt);
       e.vx += (Math.sin(e.heading) * speed - e.vx) * smoothing;
       e.vz += (Math.cos(e.heading) * speed - e.vz) * smoothing;
       e.x += e.vx * dt;
       e.z += e.vz * dt;
-      const impact = this.resolveWorld(e, e.kind === 'van' ? 1.9 : 1.7);
+      const impact = this.resolveWorld(e, e.radius);
+      if (impact > 7 && e.role === 'boss' && this.bossState === 'charge') { this.bossState = 'recovery'; this.bossTimer = 1.8; }
       if (impact > 7) e.pathTimer = 0;
       if (Math.hypot(e.vx, e.vz) < 2) e.stuckTimer += dt;
       else e.stuckTimer = 0;
-      if (e.stuckTimer > 1.5) {
+      if (e.stuckTimer > 1.5 && (e.role !== 'boss' || this.bossState === 'pursuit')) {
         e.heading += Math.PI * 0.65;
         e.vx = Math.sin(e.heading) * 9;
         e.vz = Math.cos(e.heading) * 9;
         e.pathTimer = 0; e.stuckTimer = 0;
       }
       const distance = Math.hypot(e.x - p.x, e.z - p.z);
-      if (distance < 3.3) {
+      const contact = p.radius + e.radius;
+      if (distance < contact) {
         const nx = (e.x - p.x) / Math.max(distance, 0.01), nz = (e.z - p.z) / Math.max(distance, 0.01);
-        const penetration = (3.35 - distance) * 0.5;
+        const penetration = (contact + 0.05 - distance) * 0.5;
         e.x += nx * penetration; e.z += nz * penetration;
         p.x -= nx * penetration; p.z -= nz * penetration;
         const relative = Math.hypot(e.vx - p.vx, e.vz - p.vz);
         e.vx += nx * 8; e.vz += nz * 8;
         p.vx -= nx * 5; p.vz -= nz * 5;
         if (p.hitTimer <= 0) {
-          p.health -= (e.kind === 'van' ? 16 : 8) + Math.min(4, (this.wave - 1) * 0.75) + Math.min(5, relative * 0.14);
+          p.health -= (stats.impact + Math.min(4, (this.wave - 1) * 0.75) + Math.min(5, relative * 0.14)) * this.carDefinition.resistance;
           p.hitTimer = this.wave === 1 ? 0.95 : 0.85;
-          e.health -= 10 + relative * 0.3;
+          e.health -= (10 + relative * 0.3) * this.carDefinition.ram;
           this.emit('collision', p.x, p.z, { value: relative });
           if (e.health <= 0) this.destroyEnemy(e);
         }
@@ -400,15 +484,46 @@ export class Simulation {
       for (let j = i + 1; j < this.enemies.length; j++) {
         const a = this.enemies[i], b = this.enemies[j];
         const dx = a.x - b.x, dz = a.z - b.z, d = Math.hypot(dx, dz);
-        if (d > 0.01 && d < 3.4) {
-          const shift = (3.4 - d) * 0.5;
+        const contact = a.radius + b.radius;
+        if (d > 0.01 && d < contact) {
+          const shift = (contact - d) * 0.5;
           a.x += dx/d * shift; a.z += dz/d * shift;
           b.x -= dx/d * shift; b.z -= dz/d * shift;
         }
       }
     }
     this.enemies = this.enemies.filter(e => e.health > 0);
-    this.resolveWorld(p, 1.65);
+    this.resolveWorld(p, p.radius);
+  }
+
+  private updateBoss(boss: Car, dt: number, direct: boolean) {
+    this.bossTimer -= dt;
+    if (this.bossTimer > 0) return;
+    const enraged = boss.health <= boss.maxHealth / 2;
+    if (this.bossState === 'pursuit') {
+      if (!direct || Math.hypot(boss.x - this.player.x, boss.z - this.player.z) > 46) { this.bossTimer = 0.5; return; }
+      this.bossAngle = Math.atan2(this.player.x - boss.x, this.player.z - boss.z);
+      boss.heading = this.bossAngle;
+      // Lock the aim before the attack. A side-step or cover always avoids it.
+      this.bossState = this.bossAttack++ % 2 === 0 ? 'chargeWarning' : 'volleyWarning';
+      this.bossTimer = 1.6;
+      this.emit('bossWarning', boss.x, boss.z, { value: this.bossState === 'chargeWarning' ? 0 : 1 });
+    } else if (this.bossState === 'chargeWarning') {
+      this.bossState = 'charge'; this.bossTimer = 0.85;
+    } else if (this.bossState === 'volleyWarning') {
+      for (const spread of (enraged ? [-0.3, -0.15, 0, 0.15, 0.3] : [-0.2, 0, 0.2])) {
+        const angle = this.bossAngle + spread;
+        const x = boss.x + Math.sin(angle) * 4, z = boss.z + Math.cos(angle) * 4;
+        // Never create shells on the far side of a wall near the cannon.
+        if (this.world.obstacles.some(o => segmentBox(boss.x, boss.z, x, z, o) !== null)) continue;
+        this.bullets.push({ id: this.nextId++, x, z, px: x, pz: z, vx: Math.sin(angle) * 24, vz: Math.cos(angle) * 24, life: 2.2, damage: 10, enemy: true });
+      }
+      this.bossState = 'recovery'; this.bossTimer = 1.8;
+    } else if (this.bossState === 'charge') {
+      this.bossState = 'recovery'; this.bossTimer = 1.8;
+    } else {
+      this.bossState = 'pursuit'; this.bossTimer = enraged ? 2.3 : 4;
+    }
   }
 
   private updateGun(dt: number, input: Controls) {
@@ -431,15 +546,18 @@ export class Simulation {
         if (this.noticeTimer <= 0) { this.emit('empty', p.x, p.z); this.noticeTimer = 2.5; }
         return;
       }
-      const angle = this.gunAngle + this.rng.signed() * 0.022;
-      const fx = Math.sin(angle), fz = Math.cos(angle);
-      const x = p.x + fx * 2.25, z = p.z + fz * 2.25;
-      // Prevent a muzzle close to a wall from spawning a round on the far side.
-      const blocked = this.world.obstacles.some(o => segmentBox(p.x, p.z, x, z, o) !== null);
-      this.ammo--;
-      this.gunCooldown = 0.17;
-      if (!blocked) this.bullets.push({ id: this.nextId++, x, z, px: x, pz: z, vx: fx * 105 + p.vx * 0.25, vz: fz * 105 + p.vz * 0.25, life: 0.7, damage: this.damage });
-      this.emit('shot', x, z, { angle });
+      const barrels = this.upgradeTiers.twin ? Math.min(2, this.ammo) : 1;
+      this.gunCooldown = this.fireInterval;
+      for (let barrel = 0; barrel < barrels; barrel++) {
+        const side = barrels === 2 ? (barrel === 0 ? -0.5 : 0.5) : 0;
+        const angle = this.gunAngle + this.rng.signed() * 0.012 + side * 0.018;
+        const fx = Math.sin(angle), fz = Math.cos(angle);
+        const x = p.x + fx * 2.25 + Math.cos(angle) * side, z = p.z + fz * 2.25 - Math.sin(angle) * side;
+        const blocked = this.world.obstacles.some(o => segmentBox(p.x, p.z, x, z, o) !== null);
+        this.ammo--;
+        if (!blocked) this.bullets.push({ id: this.nextId++, x, z, px: x, pz: z, vx: fx * 105 + p.vx * 0.25, vz: fz * 105 + p.vz * 0.25, life: 0.7, damage: this.damage, pierce: this.upgradeTiers.pierce ?? 0, hitIds: [] });
+        this.emit('shot', x, z, { angle });
+      }
     }
   }
 
@@ -448,27 +566,29 @@ export class Simulation {
       b.px = b.x; b.pz = b.z;
       b.x += b.vx * dt; b.z += b.vz * dt;
       b.life -= dt;
-      let hitAt = 1.01;
-      let target: Car | null = null;
+      let wallAt = 1.01;
       for (const o of this.world.obstacles) {
         const t = segmentBox(b.px, b.pz, b.x, b.z, o);
-        if (t !== null && t < hitAt) { hitAt = t; target = null; }
+        if (t !== null && t < wallAt) wallAt = t;
       }
-      for (const e of this.enemies) {
+      const targets = b.enemy ? [this.player] : this.enemies;
+      const hits = targets.filter(e => e.health > 0 && !b.hitIds?.includes(e.id)).map(e => ({ e, t: segmentCircle(b.px, b.pz, b.x, b.z, e.x, e.z, e.radius + 0.15) }))
+        .filter((hit): hit is { e: Car; t: number } => hit.t !== null && hit.t < wallAt).sort((a, c) => a.t - c.t);
+      for (const { e, t } of hits) {
         if (e.health <= 0) continue;
-        const t = segmentCircle(b.px, b.pz, b.x, b.z, e.x, e.z, 2);
-        if (t !== null && t < hitAt) { hitAt = t; target = e; }
-      }
-      if (hitAt <= 1) {
-        b.life = 0;
-        const x = b.px + (b.x - b.px) * hitAt, z = b.pz + (b.z - b.pz) * hitAt;
+        const x = b.px + (b.x - b.px) * t, z = b.pz + (b.z - b.pz) * t;
         this.emit('hit', x, z);
-        if (target) {
-          target.health -= b.damage;
-          target.hitTimer = 0.12;
-          if (target.health <= 0) this.destroyEnemy(target);
+        if (!b.enemy || e.hitTimer <= 0) {
+          e.health -= b.damage * (b.enemy ? this.carDefinition.resistance : 1);
+          e.hitTimer = b.enemy ? 0.45 : 0.12;
+          if (e.health <= 0 && !b.enemy) this.destroyEnemy(e);
+          if (this.bossDefeated) return;
         }
+        (b.hitIds ??= []).push(e.id);
+        if ((b.pierce ?? 0) <= 0 || b.enemy) { b.life = 0; break; }
+        b.pierce = (b.pierce ?? 0) - 1;
       }
+      if (wallAt <= 1) b.life = 0;
     }
     this.bullets = this.bullets.filter(b => b.life > 0);
     this.enemies = this.enemies.filter(e => e.health > 0);
@@ -480,14 +600,30 @@ export class Simulation {
     this.kills++; this.waveKills++;
     this.combo = this.comboTimer > 0 ? Math.min(5, this.combo + 1) : 1;
     this.comboTimer = 5;
-    const points = (e.kind === 'van' ? 250 : 100) * this.combo;
+    const points = POLICE_VEHICLES[e.kind as PoliceKind].points * this.combo;
     this.score += points;
     this.emit('explode', e.x, e.z, { value: points, angle: e.heading });
+    if (e.kind === 'boss') {
+      this.bossDefeated = true;
+      this.emit('bossDefeated', e.x, e.z);
+      // The command network breaks: surviving escorts retreat; no cleanup chase.
+      for (const escort of this.enemies) escort.health = -999;
+      this.enemies = [];
+      this.waveSpawned = this.waveTotal; this.waveKills = this.waveTotal;
+      this.bullets = [];
+    }
     const kind: SupplyType = this.fuel < 40 ? 'fuel' : this.ammo < 35 ? 'ammo' : this.rng.pick(['fuel', 'ammo', 'ammo', 'repair']);
     if (this.pickups.length < 20) this.pickups.push({ id: this.nextId++, x: e.x, z: e.z, kind, age: 0 });
   }
 
   spawnEnemy() {
+    let kind: PoliceKind = 'police';
+    const index = this.waveSpawned;
+    if (this.wave % 5 === 0) kind = (['boss', 'transport', 'riot', 'interceptor', 'van', 'riot', 'interceptor'] as const)[Math.min(index, 6)];
+    else if (this.wave >= 3) kind = (['riot', 'interceptor', 'transport', 'police', 'van'] as const)[index % 5];
+    else if (this.wave >= 2) kind = (['interceptor', 'police', 'riot'] as const)[index % 3];
+    else if (index >= 5) kind = 'interceptor';
+    const stats = POLICE_VEHICLES[kind];
     const p = this.player;
     const edge = WORLD_LIMIT - 8;
     const coast = COAST_X - 8;
@@ -509,14 +645,11 @@ export class Simulation {
       }
     }
     const valid = options.filter(o => o.x > -WORLD_LIMIT + 4 && o.x < COAST_X - 4 && Math.abs(o.z) < WORLD_LIMIT - 4 &&
-      o.d > 30 && !pointBlocked(o.x, o.z, this.world.obstacles, 3) &&
+      o.d > 30 && !pointBlocked(o.x, o.z, this.world.obstacles, Math.max(3, stats.radius + 0.5)) &&
       !this.enemies.some(e => Math.hypot(e.x-o.x,e.z-o.z) < 6)).sort((a,b) => a.d - b.d);
     const pos = valid.length ? valid[this.rng.int(0, Math.min(3, valid.length-1))] : { x: 0, z: -edge };
-    const command = this.wave >= 5 && this.waveSpawned === 0;
-    const kind = command || (this.wave >= 3 && (this.waveSpawned + 1) % (this.wave >= 5 ? 2 : 3) === 0) ? 'van' : 'police';
-    const health = (command ? 180 : kind === 'van' ? 105 : this.wave === 1 ? 44 : 48) + (this.wave - 1) * 8;
+    const health = stats.health + (kind === 'boss' ? Math.floor((this.wave - 1) / 5) * 120 : (this.wave - 1) * 6);
     const enemy = createCar(this.nextId++, kind, pos.x, pos.z, Math.atan2(p.x-pos.x,p.z-pos.z), health);
-    if (this.wave >= 2 && kind === 'police' && this.waveSpawned % 2 === 0) enemy.role = 'interceptor';
     this.enemies.push(enemy);
     this.waveSpawned++;
   }

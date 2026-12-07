@@ -78,5 +78,7 @@ export class GameAudio {
     if(event.type==='pickup'){this.tone(620,830,0.12,'sine',0.18);this.tone(930,1200,0.18,'sine',0.14,0.1);}
     if(event.type==='wave'){for(let i=0;i<3;i++)this.tone([330,440,660][i],[330,440,660][i],0.16,'triangle',0.12,i*0.12);}
     if(event.type==='empty')this.tone(130,100,0.07,'square',0.1);
+    if(event.type==='bossWarning'){this.tone(130,65,0.35,'sawtooth',0.12);this.tone(130,65,0.35,'sawtooth',0.12,0.45);}
+    if(event.type==='bossDefeated'){this.noise(0.8,0.65,900);for(let i=0;i<4;i++)this.tone([330,440,550,880][i],[330,440,550,880][i],0.3,'triangle',0.12,i*0.15);}
   }
 }

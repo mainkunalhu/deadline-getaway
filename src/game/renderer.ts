@@ -4,12 +4,13 @@ import { COAST_X, WATER_X, WORLD_LIMIT, PARKED_CARS, STREETS, LAND_EDGES, LAND_E
 import { Simulation, clamp, type Car, type GameEvent, type SupplyType } from './simulation';
 import { screenToDrive } from './controls';
 import { readTimeOverride, timeAt, type TimeOfDay } from './day-night';
+import { playerCar } from './vehicles';
 
 type ModelData = { positions: number[]; normals: number[]; colors: number[]; emissive: number[]; indices: number[] };
 type EnvironmentModel = ModelData & { dimensions: [number, number, number]; footprint?: [number, number]; wallHeight?: number; light?: [number, number, number] };
 type Box = { x: number; y: number; z: number; w: number; h: number; d: number; color: number };
 type Particle = { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; maxLife: number; size: number; color: number; smoke: boolean };
-type VehicleView = { group: THREE.Group; body: THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>; turret?: THREE.Mesh; shadow: THREE.Mesh; health: THREE.Mesh; healthGroup: THREE.Group };
+type VehicleView = { group: THREE.Group; body: THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>; turret?: THREE.Group; shadow: THREE.Mesh; health: THREE.Mesh; healthGroup: THREE.Group };
 type PickupView = { group: THREE.Group; item: THREE.Mesh; ring: THREE.Mesh };
 type PropPlacement = { matrix: THREE.Matrix4; color: number };
 
@@ -96,6 +97,7 @@ export class GameRenderer {
   private lastSkid = 0;
   private lastSmoke = 0;
   private gunFlash: THREE.Mesh;
+  private bossTelegraph = new THREE.Group();
   private flashTime = 0;
   private heroLight = new THREE.PointLight(0x7ddac0, 28, 10, 2);
   private headlights = new THREE.SpotLight(0xffedbc, 85, 17, 0.44, 0.45);
@@ -173,6 +175,14 @@ export class GameRenderer {
     this.gunFlash = new THREE.Mesh(new THREE.OctahedronGeometry(0.7, 0), new THREE.MeshBasicMaterial({ color: 0xfff1b3 }));
     this.gunFlash.visible = false;
     this.scene.add(this.gunFlash);
+    // A locked lane is visible for 1.6 seconds before the Warden commits.
+    for (let i = 0; i < 6; i++) {
+      const lane = new THREE.Mesh(new THREE.PlaneGeometry(i === 0 ? 5.6 : 1.25, i === 0 ? 30 : 54), new THREE.MeshBasicMaterial({ color: i === 0 ? 0xffb85e : 0xff7d72, transparent: true, opacity: 0.38, side: THREE.DoubleSide, depthWrite: false }));
+      lane.rotation.x = -Math.PI / 2;
+      this.bossTelegraph.add(lane);
+    }
+    this.bossTelegraph.visible = false;
+    this.scene.add(this.bossTelegraph);
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(host);
     this.resize();
@@ -221,20 +231,25 @@ export class GameRenderer {
   private makeVehicle(car: Car) {
     const group = new THREE.Group();
     const material = this.voxelMaterial();
-    const body = new THREE.Mesh(this.geometries.get(car.kind)!, material);
+    const body = new THREE.Mesh(this.geometries.get(car.model)!, material);
     body.castShadow = true; body.receiveShadow = true;
     group.add(body);
-    let turret: THREE.Mesh | undefined;
+    let turret: THREE.Group | undefined;
     if (car.kind === 'hero') {
-      turret = new THREE.Mesh(this.geometries.get('turret')!, this.voxelMaterial());
-      turret.position.y = 2.05;
-      turret.castShadow = true;
+      turret = new THREE.Group();
+      for (let i = 0; i < 2; i++) {
+        const barrel = new THREE.Mesh(this.geometries.get('turret')!, this.voxelMaterial());
+        barrel.castShadow = true;
+        turret.add(barrel);
+      }
+      turret.position.y = playerCar(car.model).roof;
       group.add(turret);
     }
     const shadow = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 6.3), new THREE.MeshBasicMaterial({ map: this.shadowTexture, transparent: true, opacity: 0.4, depthWrite: false }));
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = 0.04;
     group.add(shadow);
+    shadow.scale.set(car.radius / 1.65, car.kind === 'boss' ? 1.45 : 1, 1);
     const healthGroup = new THREE.Group();
     const health = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 0.22), new THREE.MeshBasicMaterial({ color: 0xffa297, depthTest: false }));
     const bg = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.4), new THREE.MeshBasicMaterial({ color: 0x17232e, depthTest: false }));
@@ -351,7 +366,7 @@ export class GameRenderer {
 
   render(sim: Simulation, dt: number) {
     if (!this.ready) return;
-    const frozen = sim.phase === 'paused' || sim.phase === 'upgrade';
+    const frozen = sim.phase === 'paused' || sim.phase === 'upgrade' || sim.phase === 'victory';
     const fxdt = frozen ? 0 : dt;
     this.elapsed += fxdt;
     this.cycleElapsed += fxdt;
@@ -398,17 +413,45 @@ export class GameRenderer {
     }
     for (const car of active) {
       const view = this.vehicles.get(car.id) || this.makeVehicle(car);
+      view.body.geometry = this.geometries.get(car.model)!;
       view.group.position.set(car.x, 0.08, car.z);
       view.group.rotation.y = car.heading;
       const motion = Math.min(1,Math.hypot(car.vx,car.vz)/25);
       view.body.rotation.x = sim.boosting && car.kind === 'hero' ? -0.025 : 0;
       view.body.position.y = Math.sin(t*22)*motion*0.018;
       view.body.material.emissive.setHex(car.hitTimer > 0 && Math.floor(t*20)%2 === 0 ? 0x784e49 : 0x000000);
-      if (view.turret) view.turret.rotation.y = sim.gunAngle - car.heading;
+      if (view.turret) {
+        view.turret.position.y = sim.carDefinition.roof;
+        view.turret.rotation.y = sim.gunAngle - car.heading;
+        const twin = Boolean(sim.upgradeTiers.twin);
+        view.turret.children.forEach((barrel, i) => {
+          barrel.visible = i === 0 || twin;
+          barrel.position.x = twin ? (i === 0 ? -0.48 : 0.48) : 0;
+          barrel.scale.set(twin ? 0.7 : 1, 1 + (sim.turretTier - 1) * 0.025, 1 + (sim.upgradeTiers.gun ?? 0) * 0.09);
+        });
+      }
       view.healthGroup.visible = car.kind !== 'hero' && car.health < car.maxHealth;
-      view.healthGroup.position.set(car.x,car.kind === 'van' ? 4 : 3.5,car.z);
+      view.healthGroup.position.set(car.x, car.kind === 'boss' ? 5.7 : car.kind === 'transport' ? 4.5 : 3.5,car.z);
       view.healthGroup.quaternion.copy(this.camera.quaternion);
       view.health.scale.x = Math.max(0.01,car.health/car.maxHealth);
+    }
+    const boss = sim.boss;
+    const chargeWarning = sim.bossState === 'chargeWarning';
+    const volleyWarning = sim.bossState === 'volleyWarning';
+    this.bossTelegraph.visible = Boolean(boss && (chargeWarning || volleyWarning));
+    if (boss) {
+      this.bossTelegraph.position.set(boss.x, 0.16, boss.z);
+      this.bossTelegraph.rotation.y = sim.bossAngle;
+      const spreads = boss.health <= boss.maxHealth / 2 ? [-0.3, -0.15, 0, 0.15, 0.3] : [-0.2, 0, 0.2];
+      this.bossTelegraph.children.forEach((object, i) => {
+        const lane = object as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+        lane.visible = i === 0 ? chargeWarning : volleyWarning && i <= spreads.length;
+        const angle = i === 0 ? 0 : spreads[i - 1] ?? 0;
+        const length = i === 0 ? 17 : 31;
+        lane.position.set(Math.sin(angle) * length, 0, Math.cos(angle) * length);
+        lane.rotation.set(-Math.PI / 2, 0, angle);
+        lane.material.opacity = 0.28 + Math.sin(t * 15) * 0.1;
+      });
     }
     const closest = [...sim.enemies].sort((a,b)=>Math.hypot(a.x-p.x,a.z-p.z)-Math.hypot(b.x-p.x,b.z-p.z));
     this.sirenLights.forEach((light,i)=>{
@@ -475,13 +518,15 @@ export class GameRenderer {
     if(this.particleMesh.instanceColor)this.particleMesh.instanceColor.needsUpdate=true;
     this.bulletMesh.count=Math.min(120,sim.bullets.length);
     sim.bullets.slice(0,120).forEach((b,i)=>{
-      matrixHelper.position.set(b.x,2.6,b.z);
+      matrixHelper.position.set(b.x,b.enemy ? 3.5 : sim.carDefinition.roof + 0.5,b.z);
       matrixHelper.rotation.set(0,Math.atan2(b.vx,b.vz),0);
-      matrixHelper.scale.set(0.13,0.13,1.35);
+      matrixHelper.scale.set(b.enemy ? 0.5 : 0.13, b.enemy ? 0.5 : 0.13, b.enemy ? 1 : 1.35 + (sim.upgradeTiers.gun ?? 0) * 0.25);
       matrixHelper.updateMatrix();
       this.bulletMesh.setMatrixAt(i,matrixHelper.matrix);
+      this.bulletMesh.setColorAt(i, scratchColor.setHex(b.enemy ? 0xff5d49 : b.pierce ? 0x8de9ff : 0xffffff));
     });
     this.bulletMesh.instanceMatrix.needsUpdate=true;
+    if (this.bulletMesh.instanceColor) this.bulletMesh.instanceColor.needsUpdate = true;
     this.updateOcclusion(p,dt,isMenu);
     this.renderer.render(this.scene,this.camera);
   }

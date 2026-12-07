@@ -1,6 +1,7 @@
 import { GameAudio } from './game/audio';
 import { GameRenderer } from './game/renderer';
-import { EMPTY_CONTROLS, Simulation, UPGRADES, type Controls, type Phase, type SupplyType } from './game/simulation';
+import { EMPTY_CONTROLS, Simulation, type Controls, type Phase, type SupplyType } from './game/simulation';
+import { PLAYER_CARS } from './game/vehicles';
 import { COAST_X, createWorld, landEdgePoint, ROAD_HALF, STREETS, WORLD_LIMIT } from './game/world-data';
 import { TouchDrive } from './game/touch-controls';
 
@@ -79,7 +80,7 @@ app.innerHTML = `
           <div class="wave-hud">
             <span class="eyebrow">PURSUIT / <span data-wave-name>FIRST RESPONSE</span></span>
             <strong>WAVE <span data-wave>01</span></strong>
-            <span class="wave-count" data-wave-count>3 UNITS REMAINING</span>
+            <span class="wave-count" data-wave-count>7 UNITS REMAINING</span>
             <div class="wave-track" aria-hidden="true"><span data-wave-progress></span></div>
           </div>
           <div class="world-clock"><span class="clock-dot"></span><span data-clock>17:30</span><span data-day-phase>DUSK</span></div>
@@ -89,6 +90,11 @@ app.innerHTML = `
             <strong data-score>000000</strong>
             <span class="combo" data-combo hidden></span>
           </div>
+        </div>
+        <div class="boss-hud" hidden>
+          <div class="boss-heading"><strong>THE WARDEN</strong><span data-boss-health>720 / 720</span></div>
+          <div class="boss-track" role="progressbar" aria-label="The Warden armor" aria-valuemin="0" aria-valuemax="720"><span></span></div>
+          <span data-boss-state>COMMAND SIEGE RIG / ESCORTS INBOUND</span>
         </div>
         <div class="wave-announcement" role="status" aria-live="polite" hidden>
           <span class="announcement-kicker">COPPERLINE DISPATCH</span>
@@ -103,6 +109,7 @@ app.innerHTML = `
         </div>
         <div class="hud-bottom">
           <div class="resources" aria-label="Vehicle status">
+            <div class="loadout"><strong data-car-name>COPPERHEAD</strong><span data-turret-tier>TURRET MK I</span><span data-weapon-stats>18 DMG · SINGLE</span></div>
             ${meter('armor', 'ARMOR', 'shield', '100')}
             ${meter('fuel', 'FUEL', 'fuel', '100%')}
             ${meter('ammo', 'AMMO', 'ammo', '84')}
@@ -132,6 +139,11 @@ app.innerHTML = `
         <h1 class="menu-title">DEAD<span>LINE</span></h1>
         <p class="menu-tagline">No brakes. No backup.</p>
         <p class="menu-copy">From downtown to the ocean. Outdrive escalating police waves, scavenge supplies, and survive until sunrise.</p>
+        <section class="garage" aria-label="Select your getaway car">
+          <div class="garage-heading"><span class="eyebrow">YOUR GETAWAY / <span data-garage-class></span></span><span class="garage-saved">SAVED LOCALLY</span></div>
+          <div class="garage-cars"></div>
+          <p class="garage-description" data-garage-description></p>
+        </section>
         <div class="menu-actions">
           ${button('start', 'Start run', 'play', 'primary')}
           ${button('help', 'How to play', 'help', 'secondary')}
@@ -185,6 +197,7 @@ const soundButton = element<HTMLButtonElement>('[data-action="sound"]');
 const startButton = element<HTMLButtonElement>('[data-action="start"]');
 const world = createWorld();
 const sim = new Simulation(world);
+sim.selectCar(loadSetting('car') ?? 'hero');
 const audio = new GameAudio();
 let renderer: GameRenderer;
 let ready = false;
@@ -211,7 +224,7 @@ const input: Controls = { ...EMPTY_CONTROLS };
 const FRAME_STEP = 1 / 60;
 const supplyNames: Record<SupplyType, string> = { fuel: 'Fuel', ammo: 'Ammo', repair: 'Repair' };
 const supplyColors: Record<SupplyType, string> = { fuel: '#f5bb61', ammo: '#8cbcff', repair: '#74dbaa' };
-const phaseLabels: Record<Phase, string> = { menu: 'GARAGE', playing: 'PURSUIT ACTIVE', paused: 'RUN PAUSED', upgrade: 'WAVE CLEARED', gameover: 'RUN ENDED' };
+const phaseLabels: Record<Phase, string> = { menu: 'GARAGE', playing: 'PURSUIT ACTIVE', paused: 'RUN PAUSED', upgrade: 'WAVE CLEARED', gameover: 'RUN ENDED', victory: 'WARDEN DEFEATED' };
 const driveKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyX']);
 
 function loadSetting(key: string) {
@@ -229,6 +242,18 @@ function setText(node: HTMLElement, value: string) { if (node.textContent !== va
 function updateBest() {
   element('.menu-best').hidden = best === 0;
   setText(element('[data-best]'), count(best, 6));
+}
+
+function renderGarage() {
+  element('.garage-cars').innerHTML = PLAYER_CARS.map(car => `
+    <button type="button" class="garage-car" data-car="${car.id}" aria-pressed="${car.id === sim.selectedCar}" aria-label="Select ${car.name}">
+      <img src="${import.meta.env.BASE_URL}assets/garage/${car.id}.png" alt="${car.name} voxel car" width="160" height="150">
+      <strong>${car.name}</strong>
+      <span class="garage-stats">${[['ARMOR', car.health / 150], ['SPEED', car.speed / 1.3], ['FIRE', car.fireRate / 1.3]].map(([label, value]) => `<span><span>${label}</span><span class="garage-stat-track"><span style="width:${Number(value) * 100}%"></span></span></span>`).join('')}</span>
+      <span class="garage-car-state">${car.id === sim.selectedCar ? 'SELECTED' : 'SELECT CAR'}</span>
+    </button>`).join('');
+  setText(element('[data-garage-class]'), sim.carDefinition.className);
+  setText(element('[data-garage-description]'), sim.carDefinition.description);
 }
 
 function updateSoundButton() {
@@ -347,15 +372,17 @@ function renderDialog(modal: string) {
   } else if (modal === 'upgrade') {
     dialog.innerHTML = `${modalHeader(`WAVE ${count(sim.wave)} CLEARED`, 'Upgrade your ride')}
       <div class="dialog-body"><p>Pick an upgrade for wave ${count(sim.wave + 1)}.</p></div>
-      <div class="upgrade-options">${UPGRADES.map((upgrade, index) => `
+      <div class="upgrade-options">${sim.upgradeChoices.map((upgrade, index) => `
         <button type="button" class="upgrade-card" data-upgrade="${upgrade.id}">
           <span class="upgrade-card-head">${icon(upgrade.icon)}<kbd class="desktop-only">${index + 1}</kbd></span>
           <span class="eyebrow">${upgrade.tag}</span>
           <strong>${upgrade.name}</strong>
+          <span class="upgrade-tier">${upgrade.maxTier ? `TIER ${sim.upgradeTiers[upgrade.id] ?? 0}→${(sim.upgradeTiers[upgrade.id] ?? 0) + 1}/${upgrade.maxTier}` : 'PIT SERVICE'}</span>
           <span class="upgrade-detail">${upgrade.detail}</span>
         </button>`).join('')}</div>`;
-  } else if (modal === 'gameover') {
-    dialog.innerHTML = `${modalHeader(runBest ? 'NEW BEST SCORE' : 'PURSUIT ENDED', 'End of the road')}
+  } else if (modal === 'gameover' || modal === 'victory') {
+    const victory = modal === 'victory';
+    dialog.innerHTML = `${modalHeader(victory ? 'COMMAND NETWORK BROKEN / WAVE 05 CLEARED' : runBest ? 'NEW BEST SCORE' : 'PURSUIT ENDED', victory ? 'Warden defeated' : 'End of the road')}
       <div class="dialog-body">
         <p data-end-reason></p>
         <div class="stats-grid">
@@ -364,8 +391,8 @@ function renderDialog(modal: string) {
           <div><span class="eyebrow">UNITS DOWN</span><strong>${count(sim.kills)}</strong></div>
         </div>
       </div>
-      <div class="dialog-actions">${button('restart', 'Try again', 'restart', 'primary')}${button('garage', 'Back to garage', 'left')}</div>`;
-    setText(element('[data-end-reason]'), sim.endReason);
+      <div class="dialog-actions">${victory ? button('continue', 'Continue pursuit', 'arrow', 'primary') : button('restart', 'Try again', 'restart', 'primary')}${button('garage', 'Back to garage', 'left')}</div>`;
+    setText(element('[data-end-reason]'), victory ? 'The siege rig is down. Its escorts are retreating. Copperline is yours — return to the garage or upgrade for an endless pursuit.' : sim.endReason);
   }
 }
 
@@ -384,14 +411,14 @@ function syncScreen() {
       clearInput();
       marker.hidden = true;
     }
-    if (sim.phase === 'gameover' && sim.score > best) {
+    if ((sim.phase === 'gameover' || sim.phase === 'victory') && sim.score > best) {
       best = sim.score;
       runBest = true;
       saveSetting('best', String(best));
       updateBest();
     }
   }
-  const isGameModal = sim.phase === 'paused' || sim.phase === 'upgrade' || sim.phase === 'gameover';
+  const isGameModal = sim.phase === 'paused' || sim.phase === 'upgrade' || sim.phase === 'gameover' || sim.phase === 'victory';
   const modal = helpOpen ? 'help' : isGameModal ? sim.phase : '';
   if (modal === currentModal) return;
   currentModal = modal;
@@ -441,13 +468,28 @@ function updateHud(now: number) {
   setText(element('[data-day-phase]'), time.phase);
   shell.dataset.worldPhase = time.phase.toLowerCase();
   setText(element('[data-score]'), count(sim.score, 6));
+  setText(element('[data-car-name]'), sim.carDefinition.name);
+  setText(element('[data-turret-tier]'), `TURRET MK ${['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][sim.turretTier - 1] ?? sim.turretTier}`);
+  setText(element('[data-weapon-stats]'), `${Math.round(sim.damage)} DMG · ${sim.upgradeTiers.twin ? 'TWIN' : 'SINGLE'}${sim.upgradeTiers.pierce ? ` · AP ${sim.upgradeTiers.pierce}` : ''}`);
+  const boss = sim.boss;
+  element('.boss-hud').hidden = !boss;
+  if (boss) {
+    setText(element('[data-boss-health]'), `${Math.ceil(boss.health)} / ${boss.maxHealth}`);
+    const bossTrack = element('.boss-track');
+    bossTrack.setAttribute('aria-valuenow', String(Math.max(0, Math.ceil(boss.health))));
+    bossTrack.setAttribute('aria-valuemax', String(boss.maxHealth));
+    element('.boss-track > span').style.width = `${boss.health / boss.maxHealth * 100}%`;
+    const warning = sim.bossState === 'chargeWarning' || sim.bossState === 'volleyWarning';
+    element('.boss-hud').classList.toggle('is-warning', warning);
+    setText(element('[data-boss-state]'), sim.bossState === 'chargeWarning' ? 'RAM CHARGE / LEAVE THE AMBER LANE' : sim.bossState === 'volleyWarning' ? 'CANNON VOLLEY / DODGE THE RED LANES' : sim.bossState === 'recovery' ? 'COOLING DOWN / OPEN FIRE' : boss.health <= boss.maxHealth / 2 ? 'PHASE II / OVERDRIVE' : 'COMMAND SIEGE RIG / ESCORTS INBOUND');
+  }
   const combo = element('[data-combo]');
   combo.hidden = sim.combo < 2;
   setText(combo, `×${sim.combo} COMBO`);
   const values = [sim.player.health, sim.fuel, sim.ammo, sim.nitro];
-  const maximums = [sim.player.maxHealth, 100, sim.maxAmmo, 100];
+  const maximums = [sim.player.maxHealth, 100, sim.maxAmmo, sim.maxNitro];
   meters.forEach(({ root, value, fill }, i) => {
-    setText(value, `${Math.ceil(values[i])}${i === 1 || i === 3 ? '%' : ''}`);
+    setText(value, `${Math.ceil(i === 3 ? values[i] / sim.maxNitro * 100 : values[i])}${i === 1 || i === 3 ? '%' : ''}`);
     const ratio = values[i] / maximums[i];
     root.classList.toggle('is-low', i !== 3 && ratio <= 0.24);
     fill.style.width = `${Math.max(0, ratio) * 100}%`;
@@ -491,8 +533,11 @@ function drawRadar() {
     ctx.fillStyle = supplyColors[item.kind];
     ctx.fillRect(item.x - 1.4, item.z - 1.4, 2.8, 2.8);
   }
-  ctx.fillStyle = '#ff847e';
-  for (const car of sim.enemies) ctx.fillRect(car.x - 1.6, car.z - 1.6, 3.2, 3.2);
+  for (const car of sim.enemies) {
+    ctx.fillStyle = car.kind === 'boss' ? '#ffc66b' : car.kind === 'transport' ? '#c4a4f2' : '#ff847e';
+    const size = car.kind === 'boss' ? 6 : car.radius * 2;
+    ctx.fillRect(car.x - size / 2, car.z - size / 2, size, size);
+  }
   ctx.translate(x, z);
   ctx.rotate(-heading);
   ctx.fillStyle = '#d9fb86';
@@ -567,6 +612,8 @@ function frame(now: number) {
     if (event.type === 'waveClear') showDispatch(`WAVE ${count(sim.wave)} CLEARED / CHOOSE YOUR UPGRADE`, now);
     if (event.type === 'pickup' && event.kind) showToast(`${supplyNames[event.kind]} collected`, now, event.kind);
     if (event.type === 'empty') showToast('Out of ammo', now, 'warning');
+    if (event.type === 'bossWarning') showDispatch(event.value === 0 ? 'WARDEN / CHARGE LOCKED — MOVE SIDEWAYS' : 'WARDEN / VOLLEY LOCKED — FIND COVER', now);
+    if (event.type === 'bossDefeated') showDispatch('THE WARDEN IS DOWN / ESCORTS RETREATING', now);
     if (event.type === 'collision' || event.type === 'gameover') {
       flash.classList.remove('is-hit');
       void flash.offsetWidth;
@@ -658,8 +705,8 @@ window.addEventListener('keydown', event => {
     else pause();
     return;
   }
-  if (!helpOpen && sim.phase === 'upgrade' && /^Digit[1-3]$/.test(event.code)) {
-    chooseUpgrade(UPGRADES[Number(event.code.at(-1)) - 1].id);
+  if (!helpOpen && sim.phase === 'upgrade' && /^Digit[1-4]$/.test(event.code)) {
+    chooseUpgrade(sim.upgradeChoices[Number(event.code.at(-1)) - 1].id);
     return;
   }
   if (sim.phase === 'playing' && driveKeys.has(event.code) && !event.metaKey && !event.altKey && !event.ctrlKey) {
@@ -692,6 +739,13 @@ app.addEventListener('click', event => {
   const target = (event.target as Element).closest<HTMLButtonElement>('button');
   if (!target) return;
   if (target.dataset.upgrade) { chooseUpgrade(target.dataset.upgrade); return; }
+  if (target.dataset.car && sim.phase === 'menu') {
+    sim.selectCar(target.dataset.car);
+    saveSetting('car', sim.selectedCar);
+    renderGarage();
+    element<HTMLButtonElement>(`[data-car="${sim.selectedCar}"]`).focus({ preventScroll: true });
+    return;
+  }
   switch (target.dataset.action) {
     case 'start':
     case 'restart': start(); break;
@@ -699,6 +753,7 @@ app.addEventListener('click', event => {
     case 'resume': pause(); break;
     case 'end-run': sim.end('You ended the pursuit.'); syncScreen(); break;
     case 'garage': garage(); break;
+    case 'continue': if (sim.phase === 'victory') { sim.phase = 'upgrade'; syncScreen(); } break;
     case 'help': openHelp(target); break;
     case 'close-help': closeHelp(); break;
     case 'reload': window.location.reload(); break;
@@ -730,6 +785,7 @@ document.addEventListener('fullscreenchange', () => {
 audio.setMuted(loadSetting('muted') === 'true');
 updateSoundButton();
 updateBest();
+renderGarage();
 syncScreen();
 
 function showLoadError(message: string) {

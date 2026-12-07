@@ -1,6 +1,6 @@
 # DEADLINE — Copperline City
 
-**One car. An entire city against you.**
+**Choose your getaway. An entire city against you.**
 
 A pixel-art car survival game built on Vite's vanilla template with TypeScript game modules and Three.js. Outdrive escalating police waves, fire the roof gun, collect supplies and upgrade your ride. Explore 36 city districts, neighborhood gardens and a working coastline through a five-minute day/night cycle.
 
@@ -25,7 +25,7 @@ bun install
 bun run start -- --port 4173 --strictPort
 ```
 
-Open http://localhost:4173/. `bun run dev -- --port 4173 --strictPort` is an equivalent development command. Start run requests fullscreen; the game also fills the browser viewport when native fullscreen is unavailable. No account, API keys or backend is required. Best score and sound preferences are saved locally.
+Open http://localhost:4173/. `bun run dev -- --port 4173 --strictPort` is an equivalent development command. Start run requests fullscreen; the game also fills the browser viewport when native fullscreen is unavailable. No account, API keys or backend is required. Best score, sound preferences and the selected garage car are saved locally.
 
 | Command | Purpose |
 | --- | --- |
@@ -69,7 +69,7 @@ bun run preview -- --port 4173 --strictPort
 | Boost | Hold Shift while driving |
 | Drift | Hold X while turning |
 | Pause / resume | Escape or P |
-| Choose an upgrade | Click a card or press 1, 2 or 3 |
+| Choose an upgrade | Click a card or press 1–4 |
 
 Touch screens use a directional joystick and separate Fire, Boost and Drift buttons. Sound, help, fullscreen and pause controls float over the game.
 
@@ -77,9 +77,36 @@ Touch screens use a directional joystick and separate Fire, Boost and Drift butt
 
 The map has 36 districts and a 312-unit driveable span. The three land edges end at tall brick courtyard walls and closed iron gates, with small groups of townhouses between flower gardens, vegetable plots, fountain squares and tree groves. Most boundary plots are green or public spaces, with benches, pergolas and paths. The outer boulevard stays open so the car can turn back into the city. Follow the east boulevard to the promenade, animated surf, fishing piers, moored boats and lighthouse. The seawall is a collision boundary; piers and boats are scenery.
 
-The opening response has three cruisers. Wave 02 introduces interceptors, Wave 03 adds armored vans and Wave 05 deploys an elite command van. Each wave announces its name and modifier, tracks remaining police units and ends with an upgrade choice. Later waves increase unit counts, spawn speed and resource pressure.
+Wave 01 has seven responders with four active slots: two cruisers start at the intersection, reinforcements arrive every 1.5 seconds, and the final two units are interceptor coupes. Wave 02 adds riot SUVs; Wave 03 introduces armored transports alongside the existing vans. Coupes flank and predict your path, SUVs try to block your route, and transports screen the command rig or ram at close range. Each model has its own hull, armor, collision size, speed and score value.
+
+Wave 05 deploys **THE WARDEN**, a unique six-wheel siege rig with 720 armor and six escorts. A dedicated armor bar and intro identify the encounter. Amber lanes telegraph a committed ram; red lanes mark a slow, dodgeable cannon volley. Aim locks 1.6 seconds before an attack, cover blocks shells, and the rig pauses to recover afterward. Below half armor it attacks more often and fires five shells instead of three. Destroy the rig to break the command network and make the escorts retreat. The victory screen lets you return to the garage or choose an upgrade for endless pursuit. Later five-wave cycles grow tougher and culminate in another Warden.
 
 The clock starts at 17:30 and completes 24 game hours in 300 real seconds. Dawn, day, dusk and night change the sky, fog, sun/moon, street lamps, windows, headlights and sea. Pause and upgrade selection freeze the cycle.
+
+## Garage and upgrades
+
+Pick a car in the garage before starting. Selection is saved under `deadline.car` in localStorage and applies to retries as well. These are separate voxel sculptures, all with the same roof-turret, boost and drift controls.
+
+| Car | Armor | Speed | Specialty |
+| --- | --- | --- | --- |
+| **COPPERHEAD** | 100 | Standard | Original teal muscle car; balanced handling and turret |
+| **WRAITH** | 80 | +18% | Low wedge sports car; +18% fire rate, +15% handling, lighter protection |
+| **BASTION** | 140 | −13% | Armored six-wheel pickup; 35% less impact damage, 65% stronger ramming |
+
+Each cleared wave offers **four** upgrades from a rotating pool. Cards show the current and next tier; capped upgrades disappear. Turret MK, damage, twin barrels and penetration appear in the HUD. Damage upgrades lengthen the rendered barrels, twin shot mounts two visible turret assemblies, and piercing rounds use blue tracers.
+
+| Upgrade | Effect per tier | Cap |
+| --- | --- | --- |
+| HOT LEAD | +25% bullet damage | 3 |
+| OVERDRIVE | +18% fire rate | 3 |
+| NEEDLEPOINT | Pierce one additional target; walls still stop rounds | 2 |
+| TWIN FANG | Two offset bullets per burst, consuming two rounds | 1 |
+| BELT FED | +40 ammo capacity and full restock | 3 |
+| IRON HIDE | +25 max armor and full repair | 3 |
+| AFTERBURNER | +12% speed and −15% fuel use | 3 |
+| RALLY KIT | +15% handling, +25 nitro capacity and +20% recharge | 3 |
+
+When fewer than four permanent upgrades remain, pit services fill the spare slots: repair, fuel, ammunition and nitro. Fully upgraded endless runs can still choose four useful services.
 
 ## Screenshots
 
@@ -91,16 +118,24 @@ The clock starts at 17:30 and completes 24 game hours in 300 real seconds. Dawn,
 | **Neighborhood gardens** | **Title screen** |
 | ![Community gardens](docs/screenshots/gardens.jpg) | ![DEADLINE title screen](docs/screenshots/menu.jpg) |
 
+| Selectable garage | The Warden / marked ram lane |
+| --- | --- |
+| ![Three distinct getaway cars](docs/screenshots/garage-bastion.png) | ![Warden boss with dedicated armor bar and telegraphed charge](docs/screenshots/warden-charge.png) |
+| **Four tiered upgrades** | **Twin turret MK V** |
+| ![Four weapon upgrade choices](docs/screenshots/upgrade-four-choices.png) | ![Upgraded twin-barrel turret fighting the boss](docs/screenshots/turret-mk-v.png) |
+
+Fleet detail captures: [interceptor coupe](docs/screenshots/police-interceptor.png), [riot SUV](docs/screenshots/police-riot.png), [armored transport](docs/screenshots/police-transport.png). The existing demo above remains available and was recorded before the garage and Warden update.
+
 ## Validation and capture
 
 ```sh
 bun run build
-bun run test
+bun test
 bunx playwright install chromium
 bun run test:browser
 ```
 
-Install Chromium once with the command above. Playwright starts a server on port 4173 if one is not already running. Browser checks include driving, combat, touch input, day/night, ocean collision, the Wave 02 transition and fullscreen layouts up to 3440×1440. Generated test screenshots and recordings are ignored under `artifacts/`; selected previews are included in `docs/`.
+Install Chromium once with the command above. Playwright starts a server on port 4173 if one is not already running. Browser checks include driving, combat, touch input, day/night, ocean collision, the Wave 02 transition, fullscreen layouts up to 3440×1440, persisted garage selection, all new police hulls, four upgrade cards at 320px, the boss windup, real twin-barrel damage and boss victory. `bunfig.toml` keeps Playwright specs out of plain `bun test`. General test captures are ignored under `artifacts/`; selected fleet and garage previews are included in `docs/screenshots/`.
 
 Fixed-time inspection URLs include `/?time=12:00`, `/?time=06:30`, `/?time=19:30` and `/?time=00:00`. In development only, adding `debug=1` exposes `window.__deadline` with the simulation, renderer and world for scene inspection. For example, `renderer.setTimeOfDay(null)` restores the normal cycle.
 

@@ -128,7 +128,7 @@ test('clearing the first wave leads to the visible harder interceptor wave', asy
     }
     return { phase: sim.phase, kills: sim.waveKills, total: sim.waveTotal };
   });
-  expect(result).toEqual({ phase: 'upgrade', kills: 3, total: 3 });
+  expect(result).toEqual({ phase: 'upgrade', kills: 7, total: 7 });
   await expect(page.getByRole('heading', { name: 'Upgrade your ride' })).toBeVisible();
   await expect(page.locator('[data-wave-count]')).toHaveText('ALL UNITS CLEARED');
   await page.locator('[data-upgrade="gun"]').click();
@@ -136,7 +136,7 @@ test('clearing the first wave leads to the visible harder interceptor wave', asy
   await expect(page.locator('[data-announcement-wave]')).toHaveText('WAVE 02');
   await expect(page.locator('[data-announcement-name]')).toHaveText('INTERCEPTORS');
   await expect(page.locator('.wave-announcement')).toBeVisible();
-  await expect(page.locator('[data-wave-count]')).toHaveText('7 / 7 UNITS REMAINING');
+  await expect(page.locator('[data-wave-count]')).toHaveText('9 / 9 UNITS REMAINING');
   await shot(page, 'wave-02-1920');
 });
 
