@@ -158,7 +158,7 @@ test('clearing the opening response announces a harder interceptor wave after th
   assert.ok(sim.waveTotal > openingTotal);
   assert.ok(sim.spawnInterval < openingInterval);
   assert.ok(sim.maxActiveEnemies > openingActive);
-  assert.equal(sim.waveIntroTimer, 2.4);
+  assert.equal(sim.waveIntroTimer, 1.35);
   assert.ok(sim.drainEvents().some(event => event.type === 'wave' && event.value === 2));
   sim.spawnEnemy();
   assert.equal(sim.enemies[0].role, 'interceptor');

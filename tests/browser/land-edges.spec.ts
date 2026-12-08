@@ -12,9 +12,9 @@ test('all three land boundaries have closed residential dead ends and allow the 
   await mkdir(output, { recursive: true });
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto('/?debug=1&time=12:00');
-  await page.getByRole('button', { name: 'Start run' }).click();
+  await page.getByRole('button', { name: 'Play' }).click();
   await page.evaluate(() => document.fonts.ready);
-  await expect(page.locator('.wave-announcement')).toBeHidden({ timeout: 8000 });
+  await expect(page.locator('.wave-announcement')).toHaveCount(0);
   await page.evaluate(() => {
     const { sim } = (window as any).__deadline;
     sim.enemies = [];

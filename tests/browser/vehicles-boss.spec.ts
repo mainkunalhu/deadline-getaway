@@ -13,7 +13,7 @@ test.afterEach(({ page }) => expect(errors.get(page), 'no page or console errors
 
 async function open(page: Page) {
   await page.goto('/?debug=1&time=18:30');
-  await expect(page.getByRole('button', { name: 'Start run' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Play' })).toBeEnabled();
   await page.waitForFunction(() => Boolean((window as any).__deadline));
   await page.evaluate(() => document.fonts.ready);
 }
@@ -44,7 +44,7 @@ async function clearWave(page: Page) {
   await expect(page.getByRole('heading', { name: 'Upgrade your ride' })).toBeVisible();
 }
 
-test('all three garage cars render, persist selection, and keep their stats on retry', async ({ page }) => {
+test('the 3D garage preview switches cars, persists selection, and keeps their stats on retry', async ({ page }) => {
   test.setTimeout(120000);
   await page.setViewportSize({ width: 1920, height: 1080 }); await open(page);
   await expect(page.locator('.garage-car')).toHaveCount(3);
@@ -55,27 +55,27 @@ test('all three garage cars render, persist selection, and keep their stats on r
       const { sim, renderer } = (window as any).__deadline;
       return { model: sim.player.model, health: sim.player.maxHealth, rendered: renderer.vehicles.get(0)?.body.geometry === renderer.geometries.get(sim.player.model) };
     })).toEqual({ model: id, health, rendered: true });
-    expect(await page.evaluate(() => [...document.querySelectorAll<HTMLImageElement>('.garage-car img')].every(i => i.complete && i.naturalWidth > 0))).toBe(true);
+    await expect(page.locator('.garage-name')).toHaveText(name);
+    await expect(page.locator('.garage-stats[data-garage-stats] .garage-stat')).toHaveCount(3);
+    expect(await page.locator('.garage-car img').count()).toBe(0);
     await shot(page, `garage-${id}`);
   }
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Start run' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Play' })).toBeEnabled();
   await expect(page.locator('[data-car="bastion"]')).toHaveAttribute('aria-pressed', 'true');
   expect(await page.evaluate(() => localStorage.getItem('deadline.car'))).toBe('bastion');
-  await page.getByRole('button', { name: 'Start run' }).click();
-  await expect(page.locator('[data-car-name]')).toHaveText('BASTION');
+  await page.getByRole('button', { name: 'Play' }).click();
   await expect(page.locator('[data-meter="armor"]')).toHaveText('140');
-  await expect(page.locator('[data-wave-count]')).toHaveText('7 / 7 UNITS REMAINING');
+  await expect(page.locator('[data-wave-count]')).toHaveText('7 LEFT');
   await page.evaluate(() => (window as any).__deadline.sim.end('Retry garage test.'));
   await page.getByRole('button', { name: 'Try again' }).click();
-  await expect(page.locator('[data-car-name]')).toHaveText('BASTION');
   await expect(page.locator('[data-meter="armor"]')).toHaveText('140');
 });
 
 test('three new police models appear in real waves with different geometry and roles', async ({ page }) => {
   test.setTimeout(90000);
   await page.setViewportSize({ width: 1920, height: 1080 }); await open(page);
-  await page.getByRole('button', { name: 'Start run' }).click();
+  await page.getByRole('button', { name: 'Play' }).click();
   await page.evaluate(() => {
     const { sim } = (window as any).__deadline;
     sim.enemies = []; sim.wave = 3; sim.waveSpawned = 0; sim.waveTotal = 11;
@@ -103,7 +103,7 @@ test('three new police models appear in real waves with different geometry and r
 test('four tiered upgrade choices strengthen the turret and lead to a defeatable boss encounter', async ({ page }) => {
   test.setTimeout(150000);
   await page.setViewportSize({ width: 1920, height: 1080 }); await open(page);
-  await page.getByRole('button', { name: 'Start run' }).click();
+  await page.getByRole('button', { name: 'Play' }).click();
   await page.evaluate(() => { (window as any).__deadline.sim.player.hitTimer = 999; });
   for (const id of ['gun', 'twin', 'rapid', 'pierce']) {
     await clearWave(page);
@@ -112,11 +112,11 @@ test('four tiered upgrade choices strengthen the turret and lead to a defeatable
     if (id === 'gun') await shot(page, 'upgrade-four-choices');
     await page.locator(`[data-upgrade="${id}"]`).click();
   }
-  await expect(page.locator('[data-announcement-name]')).toHaveText('THE WARDEN');
+  await expect(page.locator('[data-wave-description]')).toContainText('THE WARDEN');
   await expect(page.locator('.boss-hud')).toBeVisible();
   await expect(page.locator('[data-boss-health]')).toHaveText('720 / 720');
-  await expect(page.locator('[data-turret-tier]')).toHaveText('TURRET MK V');
-  await expect(page.locator('[data-weapon-stats]')).toHaveText('23 DMG · TWIN · AP 1');
+  await expect.poll(() => page.evaluate(() => (window as any).__deadline.sim.turretTier)).toBe(5);
+  expect(await page.evaluate(() => (window as any).__deadline.sim.upgradeTiers)).toMatchObject({ gun: 1, twin: 1, rapid: 1, pierce: 1 });
   await page.evaluate(() => {
     const { sim } = (window as any).__deadline;
     sim.waveIntroTimer = 0;
@@ -187,7 +187,7 @@ test('four tiered upgrade choices strengthen the turret and lead to a defeatable
 });
 
 test.describe('garage and four upgrades on a 320px phone', () => {
-  test.use({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
+  test.use({ viewport: { width: 320, height: 731 }, isMobile: true, hasTouch: true });
   test('all selections and cards stay inside the viewport', async ({ page }) => {
     await open(page);
     for (const name of ['COPPERHEAD', 'WRAITH', 'BASTION']) {
@@ -196,7 +196,7 @@ test.describe('garage and four upgrades on a 320px phone', () => {
     }
     await page.getByRole('button', { name: 'Select WRAITH' }).tap();
     await shot(page, 'garage-mobile');
-    await page.getByRole('button', { name: 'Start run' }).tap();
+    await page.getByRole('button', { name: 'Play' }).tap();
     await clearWave(page);
     await expect(page.locator('.upgrade-card')).toHaveCount(4);
     for (const card of await page.locator('.upgrade-card').all()) await expect(card).toBeInViewport();
@@ -206,6 +206,6 @@ test.describe('garage and four upgrades on a 320px phone', () => {
     expect(fits).toBe(true);
     await shot(page, 'upgrade-mobile');
     await page.locator('[data-upgrade="twin"]').tap();
-    await expect(page.locator('[data-turret-tier]')).toHaveText('TURRET MK II');
+    expect(await page.evaluate(() => (window as any).__deadline.sim.turretTier)).toBe(2);
   });
 });

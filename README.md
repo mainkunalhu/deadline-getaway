@@ -25,7 +25,7 @@ bun install
 bun run start -- --port 4173 --strictPort
 ```
 
-Open http://localhost:4173/. `bun run dev -- --port 4173 --strictPort` is an equivalent development command. Start run requests fullscreen; the game also fills the browser viewport when native fullscreen is unavailable. No account, API keys or backend is required. Best score, sound preferences and the selected garage car are saved locally.
+Open http://localhost:4173/. `bun run dev -- --port 4173 --strictPort` is an equivalent development command. Play requests fullscreen; the game also fills the browser viewport when native fullscreen is unavailable. No account, API keys or backend is required. Best score, sound preferences and the selected garage car are saved locally.
 
 | Command | Purpose |
 | --- | --- |
@@ -71,7 +71,7 @@ bun run preview -- --port 4173 --strictPort
 | Pause / resume | Escape or P |
 | Choose an upgrade | Click a card or press 1–4 |
 
-Touch screens use a directional joystick and separate Fire, Boost and Drift buttons. Sound, help, fullscreen and pause controls float over the game.
+Touch screens use a compact directional joystick, Fire and a small optional Boost button. Drift stays available on keyboard. During a run, the HUD shows a small wave number and compact armor, fuel and ammunition bars, with a corner pause button; sound, help and fullscreen live in the pause dialog.
 
 ## World and waves
 
@@ -79,13 +79,13 @@ The map has 36 districts and a 312-unit driveable span. The three land edges end
 
 Wave 01 has seven responders with four active slots: two cruisers start at the intersection, reinforcements arrive every 1.5 seconds, and the final two units are interceptor coupes. Wave 02 adds riot SUVs; Wave 03 introduces armored transports alongside the existing vans. Coupes flank and predict your path, SUVs try to block your route, and transports screen the command rig or ram at close range. Each model has its own hull, armor, collision size, speed and score value.
 
-Wave 05 deploys **THE WARDEN**, a unique six-wheel siege rig with 720 armor and six escorts. A dedicated armor bar and intro identify the encounter. Amber lanes telegraph a committed ram; red lanes mark a slow, dodgeable cannon volley. Aim locks 1.6 seconds before an attack, cover blocks shells, and the rig pauses to recover afterward. Below half armor it attacks more often and fires five shells instead of three. Destroy the rig to break the command network and make the escorts retreat. The victory screen lets you return to the garage or choose an upgrade for endless pursuit. Later five-wave cycles grow tougher and culminate in another Warden.
+Wave 05 deploys **THE WARDEN**, a unique six-wheel siege rig with 720 armor and six escorts. A compact named armor bar identifies the encounter. Amber lanes telegraph a committed ram; red lanes mark a slow, dodgeable cannon volley. Aim locks 1.6 seconds before an attack, cover blocks shells, and the rig pauses to recover afterward. Below half armor it attacks more often and fires five shells instead of three. Destroy the rig to break the command network and make the escorts retreat. The victory screen lets you return to the garage or choose an upgrade for endless pursuit. Later five-wave cycles grow tougher and culminate in another Warden.
 
 The clock starts at 17:30 and completes 24 game hours in 300 real seconds. Dawn, day, dusk and night change the sky, fog, sun/moon, street lamps, windows, headlights and sea. Pause and upgrade selection freeze the cycle.
 
 ## Garage and upgrades
 
-Pick a car in the garage before starting. Selection is saved under `deadline.car` in localStorage and applies to retries as well. These are separate voxel sculptures, all with the same roof-turret, boost and drift controls.
+Pick a car in the garage before starting. The menu showcases the selected 3D model with slim armor, speed and fire bars, previous/next arrows, three selection dots and one Play button. Swipe or use Left/Right or A/D to switch cars. Selection is saved under `deadline.car` in localStorage and applies to retries as well. These are separate voxel sculptures, all with the same roof-turret, boost and drift controls.
 
 | Car | Armor | Speed | Specialty |
 | --- | --- | --- | --- |
@@ -93,7 +93,7 @@ Pick a car in the garage before starting. Selection is saved under `deadline.car
 | **WRAITH** | 80 | +18% | Low wedge sports car; +18% fire rate, +15% handling, lighter protection |
 | **BASTION** | 140 | −13% | Armored six-wheel pickup; 35% less impact damage, 65% stronger ramming |
 
-Each cleared wave offers **four** upgrades from a rotating pool. Cards show the current and next tier; capped upgrades disappear. Turret MK, damage, twin barrels and penetration appear in the HUD. Damage upgrades lengthen the rendered barrels, twin shot mounts two visible turret assemblies, and piercing rounds use blue tracers.
+Each cleared wave offers **four** upgrades from a rotating pool. Cards show the current and next tier; capped upgrades disappear. Every weapon upgrade is reflected on the turret model: damage upgrades lengthen the barrels, twin shot mounts two visible turret assemblies, and piercing rounds use blue tracers.
 
 | Upgrade | Effect per tier | Cap |
 | --- | --- | --- |
@@ -114,9 +114,9 @@ When fewer than four permanent upgrades remain, pit services fill the spare slot
 | --- | --- |
 | ![Daytime city](docs/screenshots/day.jpg) | ![Nighttime city](docs/screenshots/night.jpg) |
 | **Harbor and coast** | **Wave 02 — interceptors** |
-| ![Animated coastline and fishing piers](docs/screenshots/coast.jpg) | ![Wave 02 announcement](docs/screenshots/wave-02.jpg) |
-| **Neighborhood gardens** | **Title screen** |
-| ![Community gardens](docs/screenshots/gardens.jpg) | ![DEADLINE title screen](docs/screenshots/menu.jpg) |
+| ![Animated coastline and fishing piers](docs/screenshots/coast.jpg) | ![Wave 02 with the compact transparent wave label](docs/screenshots/wave-02.jpg) |
+| **Neighborhood gardens** | **3D car-select menu** |
+| ![Community gardens](docs/screenshots/gardens.jpg) | ![DEADLINE's minimal car selection screen, with the full-scale selected car and compact specifications](docs/screenshots/menu.jpg) |
 
 | Selectable garage | The Warden / marked ram lane |
 | --- | --- |
@@ -135,7 +135,7 @@ bunx playwright install chromium
 bun run test:browser
 ```
 
-Install Chromium once with the command above. Playwright starts a server on port 4173 if one is not already running. Browser checks include driving, combat, touch input, day/night, ocean collision, the Wave 02 transition, fullscreen layouts up to 3440×1440, persisted garage selection, all new police hulls, four upgrade cards at 320px, the boss windup, real twin-barrel damage and boss victory. `bunfig.toml` keeps Playwright specs out of plain `bun test`. General test captures are ignored under `artifacts/`; selected fleet and garage previews are included in `docs/screenshots/`.
+Install Chromium once with the command above. Playwright starts a server on port 4173 if one is not already running. Browser checks include driving, combat, touch input, day/night, ocean collision, the Wave 02 transition, fullscreen layouts up to 3440×1440, persisted garage selection, all new police hulls, four upgrade cards at 320px, the boss windup, real twin-barrel damage and boss victory. Minimal menu, HUD and boss-warning layout checks cover 320×731, 420×900, 1920×1080 and 2560×1440, including overflow, control overlap and console errors. `bunfig.toml` keeps Playwright specs out of plain `bun test`. General test captures are ignored under `artifacts/`; selected fleet and garage previews are included in `docs/screenshots/`.
 
 Fixed-time inspection URLs include `/?time=12:00`, `/?time=06:30`, `/?time=19:30` and `/?time=00:00`. In development only, adding `debug=1` exposes `window.__deadline` with the simulation, renderer and world for scene inspection. For example, `renderer.setTimeOfDay(null)` restores the normal cycle.
 

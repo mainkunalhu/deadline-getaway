@@ -2,7 +2,7 @@ import { GameAudio } from './game/audio';
 import { GameRenderer } from './game/renderer';
 import { EMPTY_CONTROLS, Simulation, type Controls, type Phase, type SupplyType } from './game/simulation';
 import { PLAYER_CARS } from './game/vehicles';
-import { COAST_X, createWorld, landEdgePoint, ROAD_HALF, STREETS, WORLD_LIMIT } from './game/world-data';
+import { createWorld } from './game/world-data';
 import { TouchDrive } from './game/touch-controls';
 
 const icons = {
@@ -26,6 +26,7 @@ const icons = {
   down: '<path d="m5 9 7 7 7-7"/>',
   left: '<path d="m15 5-7 7 7 7"/>',
   right: '<path d="m9 5 7 7-7 7"/>',
+  car: '<path d="m5 17-1 0-1-2v-4l2-1 2-4h10l3 4 2 1v5l-2 1h-2m-8 0h5"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>',
   drift: '<path d="M3 17h3c6 0 5-10 11-10h4m-4-4 4 4-4 4m-6 6h10"/>',
   repair: '<path d="M9 5h6v4h4v6h-4v4H9v-4H5V9h4z"/>',
   radio: '<path d="M4 20v-5m5 5v-8m6 8V8m5 12V4"/>',
@@ -56,7 +57,7 @@ app.innerHTML = `
   <main class="shell" data-phase="menu" data-modal="none">
     <header class="topbar">
       <div class="brand" aria-label="Deadline">
-        <span class="brand-icon">${icon('route')}</span>
+        <span class="brand-icon">${icon('car')}</span>
         <span class="brand-text">DEADLINE</span>
         <span class="brand-sub">COPPERLINE CITY</span>
       </div>
@@ -77,11 +78,10 @@ app.innerHTML = `
 
       <div class="hud" hidden>
         <div class="hud-top">
-          <div class="wave-hud">
-            <span class="eyebrow">PURSUIT / <span data-wave-name>FIRST RESPONSE</span></span>
+          <div class="wave-hud" role="status">
             <strong>WAVE <span data-wave>01</span></strong>
-            <span class="wave-count" data-wave-count>7 UNITS REMAINING</span>
-            <div class="wave-track" aria-hidden="true"><span data-wave-progress></span></div>
+            <span class="wave-count" data-wave-count>7 LEFT</span>
+            <span class="visually-hidden" data-wave-description>FIRST RESPONSE</span>
           </div>
           <div class="world-clock"><span class="clock-dot"></span><span data-clock>17:30</span><span data-day-phase>DUSK</span></div>
           <div class="dispatch" role="status" hidden></div>
@@ -96,76 +96,44 @@ app.innerHTML = `
           <div class="boss-track" role="progressbar" aria-label="The Warden armor" aria-valuemin="0" aria-valuemax="720"><span></span></div>
           <span data-boss-state>COMMAND SIEGE RIG / ESCORTS INBOUND</span>
         </div>
-        <div class="wave-announcement" role="status" aria-live="polite" hidden>
-          <span class="announcement-kicker">COPPERLINE DISPATCH</span>
-          <strong data-announcement-wave>WAVE 01</strong>
-          <span class="announcement-name" data-announcement-name>FIRST RESPONSE</span>
-          <span class="announcement-modifier" data-announcement-modifier></span>
-        </div>
         <div class="toast" role="status" hidden></div>
-        <div class="driving-hint desktop-only" hidden>
-          <span><kbd>WASD</kbd> <kbd>↑ ← ↓ →</kbd> Drive in the direction you press</span>
-          <span>Release to slow down <span aria-hidden="true">·</span> Hold <kbd>SPACE</kbd> to fire with auto-aim</span>
-        </div>
         <div class="hud-bottom">
           <div class="resources" aria-label="Vehicle status">
-            <div class="loadout"><strong data-car-name>COPPERHEAD</strong><span data-turret-tier>TURRET MK I</span><span data-weapon-stats>18 DMG · SINGLE</span></div>
             ${meter('armor', 'ARMOR', 'shield', '100')}
             ${meter('fuel', 'FUEL', 'fuel', '100%')}
             ${meter('ammo', 'AMMO', 'ammo', '84')}
-            ${meter('nitro', 'NITRO', 'bolt', '100%')}
-          </div>
-          <div class="map-panel">
-            <div class="map-head"><span class="eyebrow">LOCAL RADAR</span>${icon('radio')}</div>
-            <canvas class="minimap" width="144" height="108" aria-label="Nearby police and supplies"></canvas>
           </div>
         </div>
       </div>
 
       <div class="touch-controls" hidden aria-label="Touch driving controls">
         <div class="touch-left">
-          <div class="drive-stick" aria-label="Drag to drive" tabindex="-1"><div class="drive-stick-knob"></div></div>
-          <span class="stick-label">MOVE</span>
+          <div class="drive-stick" aria-label="Drag to steer and accelerate" tabindex="-1"><div class="drive-stick-knob"></div></div>
         </div>
         <div class="touch-right">
-          ${touchKey('drift', 'Drift', 'drift')}
           ${touchKey('boost', 'Boost', 'bolt')}
           ${touchKey('fire', 'Fire', 'crosshair')}
         </div>
       </div>
 
       <div class="menu">
-        <div class="menu-kicker eyebrow"><span class="status-dot"></span> COPPERLINE CITY / COASTAL PURSUIT</div>
-        <h1 class="menu-title">DEAD<span>LINE</span></h1>
-        <p class="menu-tagline">No brakes. No backup.</p>
-        <p class="menu-copy">From downtown to the ocean. Outdrive escalating police waves, scavenge supplies, and survive until sunrise.</p>
         <section class="garage" aria-label="Select your getaway car">
-          <div class="garage-heading"><span class="eyebrow">YOUR GETAWAY / <span data-garage-class></span></span><span class="garage-saved">SAVED LOCALLY</span></div>
+          <div class="garage-heading eyebrow">YOUR CAR / COPPERLINE CITY</div>
+          <div class="garage-identity"><strong class="garage-name" data-garage-name>COPPERHEAD</strong><span class="garage-class" data-garage-class>BALANCED MUSCLE</span></div>
+          <div class="garage-stats" data-garage-stats aria-label="Vehicle specifications"></div>
           <div class="garage-cars"></div>
-          <p class="garage-description" data-garage-description></p>
         </section>
         <div class="menu-actions">
-          ${button('start', 'Start run', 'play', 'primary')}
-          ${button('help', 'How to play', 'help', 'secondary')}
+          ${button('start', 'Play', 'play', 'primary')}
         </div>
-        <div class="menu-best" hidden>${icon('trophy')}<span>BEST SCORE</span><strong data-best>000000</strong></div>
-        <div class="menu-controls desktop-only">
-          <span><kbd>WASD</kbd> Move on screen</span><span><kbd>SPACE</kbd> Fire</span><span><kbd>SHIFT</kbd> Boost</span>
-        </div>
+        <div class="menu-best" hidden><span>BEST RUN</span><strong data-best>000000</strong></div>
       </div>
-      <div class="stage-label" aria-hidden="true"><span class="status-dot"></span> A CITY THAT NEVER STOPS / DRIVE. FIGHT. SURVIVE.</div>
 
       <div class="boot" role="status"><span class="status-dot"></span><span>Loading Copperline City…</span></div>
       <div class="dialog-layer" hidden>
         <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" tabindex="-1"></section>
       </div>
     </section>
-
-    <footer class="footer">
-      <span><span class="status-dot"></span> <span data-status>GARAGE</span></span>
-      <span class="desktop-only footer-controls">WASD / ARROWS TO MOVE <span class="footer-separator">/</span> SPACE TO FIRE <span class="footer-separator">/</span> ESC TO PAUSE</span>
-      <span>ENDLESS PURSUIT</span>
-    </footer>
   </main>`;
 
 function element<T extends HTMLElement = HTMLElement>(selector: string) { return app.querySelector<T>(selector)!; }
@@ -182,18 +150,13 @@ const aim = element('.crosshair');
 const marker = element('.target-marker');
 const dispatch = element('.dispatch');
 const toast = element('.toast');
-const drivingHint = element('.driving-hint');
-const waveAnnouncement = element('.wave-announcement');
 const touchDrive = new TouchDrive(element('.drive-stick'));
 const flash = element('.damage-flash');
-const map = element<HTMLCanvasElement>('.minimap');
-const mapContext = map.getContext('2d')!;
 const meters = [...app.querySelectorAll<HTMLElement>('.meter')].map(root => ({
   root, value: root.querySelector<HTMLElement>('.meter-value')!, fill: root.querySelector<HTMLElement>('.meter-track > span')!,
 }));
 const fullscreenButton = element<HTMLButtonElement>('[data-action="fullscreen"]');
 const pauseButton = element<HTMLButtonElement>('[data-action="pause"]');
-const soundButton = element<HTMLButtonElement>('[data-action="sound"]');
 const startButton = element<HTMLButtonElement>('[data-action="start"]');
 const world = createWorld();
 const sim = new Simulation(world);
@@ -211,7 +174,6 @@ let lastFrame = 0;
 let dispatchUntil = 0;
 let toastUntil = 0;
 let enteringFullscreen = false;
-let mapAt = 0;
 let lastMarker: SupplyType | undefined;
 let runBest = false;
 let best = Math.max(0, Number(loadSetting('best')) || 0);
@@ -223,8 +185,6 @@ const touchPointers = new Map<number, HTMLButtonElement>();
 const input: Controls = { ...EMPTY_CONTROLS };
 const FRAME_STEP = 1 / 60;
 const supplyNames: Record<SupplyType, string> = { fuel: 'Fuel', ammo: 'Ammo', repair: 'Repair' };
-const supplyColors: Record<SupplyType, string> = { fuel: '#f5bb61', ammo: '#8cbcff', repair: '#74dbaa' };
-const phaseLabels: Record<Phase, string> = { menu: 'GARAGE', playing: 'PURSUIT ACTIVE', paused: 'RUN PAUSED', upgrade: 'WAVE CLEARED', gameover: 'RUN ENDED', victory: 'WARDEN DEFEATED' };
 const driveKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyX']);
 
 function loadSetting(key: string) {
@@ -245,23 +205,40 @@ function updateBest() {
 }
 
 function renderGarage() {
-  element('.garage-cars').innerHTML = PLAYER_CARS.map(car => `
-    <button type="button" class="garage-car" data-car="${car.id}" aria-pressed="${car.id === sim.selectedCar}" aria-label="Select ${car.name}">
-      <img src="${import.meta.env.BASE_URL}assets/garage/${car.id}.png" alt="${car.name} voxel car" width="160" height="150">
-      <strong>${car.name}</strong>
-      <span class="garage-stats">${[['ARMOR', car.health / 150], ['SPEED', car.speed / 1.3], ['FIRE', car.fireRate / 1.3]].map(([label, value]) => `<span><span>${label}</span><span class="garage-stat-track"><span style="width:${Number(value) * 100}%"></span></span></span>`).join('')}</span>
-      <span class="garage-car-state">${car.id === sim.selectedCar ? 'SELECTED' : 'SELECT CAR'}</span>
-    </button>`).join('');
-  setText(element('[data-garage-class]'), sim.carDefinition.className);
-  setText(element('[data-garage-description]'), sim.carDefinition.description);
+  const selectedIndex = PLAYER_CARS.findIndex(car => car.id === sim.selectedCar);
+  const car = sim.carDefinition;
+  setText(element('[data-garage-name]'), car.name);
+  setText(element('[data-garage-class]'), car.className);
+  element('.garage-cars').innerHTML = `
+    <button type="button" class="garage-arrow" data-action="previous-car" aria-label="Previous car">${icon('left')}</button>
+    <span class="garage-position" aria-live="polite">${String(selectedIndex + 1).padStart(2, '0')} <span>/ ${String(PLAYER_CARS.length).padStart(2, '0')}</span></span>
+    <div class="garage-dots" aria-label="Choose a car">${PLAYER_CARS.map(option => `
+      <button type="button" class="garage-car" data-car="${option.id}" aria-pressed="${option.id === car.id}" aria-label="Select ${option.name}" title="${option.name}"><span class="visually-hidden">${option.name}</span></button>`).join('')}</div>
+    <button type="button" class="garage-arrow" data-action="next-car" aria-label="Next car">${icon('right')}</button>`;
+  element('[data-garage-stats]').innerHTML = [['ARMOR', car.health / 150], ['SPEED', car.speed / 1.3], ['FIRE', car.fireRate / 1.3]].map(([label, value]) => `
+    <span class="garage-stat"><span>${label}</span><span class="garage-stat-track"><span style="width:${Number(value) * 100}%"></span></span></span>`).join('');
+}
+
+function changeCar(direction: number, focus = true) {
+  if (sim.phase !== 'menu') return;
+  const index = PLAYER_CARS.findIndex(car => car.id === sim.selectedCar);
+  const next = PLAYER_CARS[(index + direction + PLAYER_CARS.length) % PLAYER_CARS.length];
+  if (next.id === sim.selectedCar) return;
+  sim.selectCar(next.id);
+  saveSetting('car', sim.selectedCar);
+  renderGarage();
+  if (ready) renderer.animateMenuCarChange();
+  if (focus) element<HTMLButtonElement>(`[data-car="${sim.selectedCar}"]`).focus({ preventScroll: true });
 }
 
 function updateSoundButton() {
   const label = audio.muted ? 'Unmute sound' : 'Mute sound';
-  soundButton.innerHTML = icon(audio.muted ? 'mute' : 'sound');
-  soundButton.title = label;
-  soundButton.setAttribute('aria-label', label);
-  soundButton.setAttribute('aria-pressed', String(audio.muted));
+  for (const button of app.querySelectorAll<HTMLButtonElement>('[data-action="sound"]')) {
+    button.innerHTML = icon(audio.muted ? 'mute' : 'sound');
+    button.title = label;
+    button.setAttribute('aria-label', label);
+    button.setAttribute('aria-pressed', String(audio.muted));
+  }
 }
 
 function clearInput() {
@@ -288,11 +265,9 @@ function start() {
   clearInput();
   dispatch.hidden = true;
   toast.hidden = true;
-  waveAnnouncement.hidden = true;
   flash.classList.remove('is-hit');
   runBest = false;
   sim.start();
-  drivingHint.hidden = false;
   void audio.init().catch(() => {});
   syncScreen();
   stage.focus({ preventScroll: true });
@@ -362,13 +337,14 @@ function renderDialog(modal: string) {
           <div><dt>MOVE stick</dt><dd>Drag toward the direction you want to go</dd></div>
           <div><dt>Release the stick</dt><dd>Slow to a stop</dd></div>
           <div><dt>${icon('crosshair')}</dt><dd>Fire with automatic aim</dd></div>
-          <div><dt>${icon('bolt')} ${icon('drift')}</dt><dd>Boost and handbrake</dd></div>
+          <div><dt>${icon('bolt')}</dt><dd>Optional boost while driving</dd></div>
         </dl>
       </div>
       <div class="dialog-actions">${button('close-help', 'Got it', 'arrow', 'primary')}</div>`;
   } else if (modal === 'paused') {
     dialog.innerHTML = `${modalHeader('PURSUIT ON HOLD', 'Run paused', 'resume')}
-      <div class="dialog-actions">${button('resume', 'Resume run', 'play', 'primary')}${button('help', 'Controls', 'help')}${button('end-run', 'End run', 'left', 'ghost')}</div>`;
+      <div class="dialog-actions">${button('resume', 'Resume run', 'play', 'primary')}${button('help', 'Controls', 'help')}${button('end-run', 'End run', 'left', 'ghost')}</div>
+      <div class="pause-tools" aria-label="Game settings">${iconButton('sound', audio.muted ? 'Unmute sound' : 'Mute sound', audio.muted ? 'mute' : 'sound')}${iconButton('fullscreen', document.fullscreenElement ? 'Exit fullscreen' : 'Enter fullscreen', document.fullscreenElement ? 'shrink' : 'fullscreen')}</div>`;
   } else if (modal === 'upgrade') {
     dialog.innerHTML = `${modalHeader(`WAVE ${count(sim.wave)} CLEARED`, 'Upgrade your ride')}
       <div class="dialog-body"><p>Pick an upgrade for wave ${count(sim.wave + 1)}.</p></div>
@@ -401,9 +377,7 @@ function syncScreen() {
     accumulator = 0;
     currentPhase = sim.phase;
     shell.dataset.phase = sim.phase;
-    setText(element('[data-status]'), phaseLabels[sim.phase]);
     menu.hidden = sim.phase !== 'menu';
-    element('.stage-label').hidden = sim.phase !== 'menu';
     hud.hidden = sim.phase === 'menu';
     touch.hidden = sim.phase !== 'playing';
     pauseButton.hidden = sim.phase !== 'playing';
@@ -447,30 +421,29 @@ function showToast(message: string, now: number, kind: SupplyType | 'warning') {
 
 function announceWave() {
   dispatch.hidden = true;
-  setText(element('[data-announcement-wave]'), `WAVE ${count(sim.wave)}`);
-  setText(element('[data-announcement-name]'), sim.waveName);
-  setText(element('[data-announcement-modifier]'), sim.waveModifier);
-  waveAnnouncement.hidden = false;
-  waveAnnouncement.classList.remove('is-entering');
-  void waveAnnouncement.offsetWidth;
-  waveAnnouncement.classList.add('is-entering');
+  setText(element('[data-wave-description]'), `${sim.waveName}. ${sim.waveModifier}`);
+}
+
+function updateFullscreenButton() {
+  const fullscreen = Boolean(document.fullscreenElement);
+  const label = fullscreen ? 'Exit fullscreen' : 'Enter fullscreen';
+  for (const button of app.querySelectorAll<HTMLButtonElement>('[data-action="fullscreen"]')) {
+    button.hidden = !document.fullscreenEnabled;
+    button.innerHTML = icon(fullscreen ? 'shrink' : 'fullscreen');
+    button.title = label;
+    button.setAttribute('aria-label', label);
+  }
 }
 
 function updateHud(now: number) {
   if (sim.phase === 'menu') return;
-  if ((sim.distance > 12 && sim.time > 5) || sim.time > 18) drivingHint.hidden = true;
   setText(element('[data-wave]'), count(sim.wave));
-  setText(element('[data-wave-name]'), sim.waveName);
-  setText(element('[data-wave-count]'), sim.phase === 'upgrade' ? 'ALL UNITS CLEARED' : `${sim.waveTotal - sim.waveKills} / ${sim.waveTotal} UNITS REMAINING`);
-  element('[data-wave-progress]').style.width = `${sim.waveKills / sim.waveTotal * 100}%`;
+  setText(element('[data-wave-count]'), sim.phase === 'upgrade' ? 'CLEARED' : `${sim.waveTotal - sim.waveKills} LEFT`);
   const time = renderer.timeOfDay;
   setText(element('[data-clock]'), time.clock);
   setText(element('[data-day-phase]'), time.phase);
   shell.dataset.worldPhase = time.phase.toLowerCase();
   setText(element('[data-score]'), count(sim.score, 6));
-  setText(element('[data-car-name]'), sim.carDefinition.name);
-  setText(element('[data-turret-tier]'), `TURRET MK ${['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][sim.turretTier - 1] ?? sim.turretTier}`);
-  setText(element('[data-weapon-stats]'), `${Math.round(sim.damage)} DMG · ${sim.upgradeTiers.twin ? 'TWIN' : 'SINGLE'}${sim.upgradeTiers.pierce ? ` · AP ${sim.upgradeTiers.pierce}` : ''}`);
   const boss = sim.boss;
   element('.boss-hud').hidden = !boss;
   if (boss) {
@@ -486,69 +459,16 @@ function updateHud(now: number) {
   const combo = element('[data-combo]');
   combo.hidden = sim.combo < 2;
   setText(combo, `×${sim.combo} COMBO`);
-  const values = [sim.player.health, sim.fuel, sim.ammo, sim.nitro];
-  const maximums = [sim.player.maxHealth, 100, sim.maxAmmo, sim.maxNitro];
+  const values = [sim.player.health, sim.fuel, sim.ammo];
+  const maximums = [sim.player.maxHealth, 100, sim.maxAmmo];
   meters.forEach(({ root, value, fill }, i) => {
-    setText(value, `${Math.ceil(i === 3 ? values[i] / sim.maxNitro * 100 : values[i])}${i === 1 || i === 3 ? '%' : ''}`);
+    setText(value, `${Math.ceil(values[i])}${i === 1 ? '%' : ''}`);
     const ratio = values[i] / maximums[i];
     root.classList.toggle('is-low', i !== 3 && ratio <= 0.24);
     fill.style.width = `${Math.max(0, ratio) * 100}%`;
   });
   if (now >= dispatchUntil) dispatch.hidden = true;
   if (now >= toastUntil) toast.hidden = true;
-  if (sim.waveIntroTimer <= 0) waveAnnouncement.hidden = true;
-}
-
-function drawRadar() {
-  const ctx = mapContext;
-  const { width, height } = map;
-  const { x, z, heading } = sim.player;
-  const scale = 1.25;
-  ctx.fillStyle = '#10171a';
-  ctx.fillRect(0, 0, width, height);
-  ctx.save();
-  ctx.translate(width / 2, height / 2);
-  ctx.rotate(Math.PI / 4);
-  ctx.scale(scale, scale);
-  ctx.translate(-x, -z);
-  ctx.fillStyle = '#235968';
-  ctx.fillRect(COAST_X, -WORLD_LIMIT - 100, 300, WORLD_LIMIT * 2 + 200);
-  ctx.fillStyle = '#c3b494';
-  ctx.fillRect(COAST_X - 3, -WORLD_LIMIT, 6, WORLD_LIMIT * 2);
-  ctx.fillStyle = '#253236';
-  for (const street of STREETS) {
-    ctx.fillRect(street - ROAD_HALF, -WORLD_LIMIT, ROAD_HALF * 2, WORLD_LIMIT * 2);
-    ctx.fillRect(-WORLD_LIMIT, street - ROAD_HALF, WORLD_LIMIT * 2, ROAD_HALF * 2);
-  }
-  for (const lot of world.edgeLots) {
-    if (lot.kind === 'homes') continue;
-    const vertical = lot.edge.side === 'west';
-    const { x, z } = landEdgePoint(lot.edge,lot.along,28.5);
-    ctx.fillStyle = lot.kind === 'square' ? '#737d6a' : '#385f48';
-    ctx.fillRect(x-(vertical?22:9),z-(vertical?9:22),vertical?44:18,vertical?18:44);
-  }
-  ctx.fillStyle = '#192426';
-  for (const b of world.buildings) ctx.fillRect(b.x - b.hx, b.z - b.hz, b.hx * 2, b.hz * 2);
-  for (const item of sim.pickups) {
-    ctx.fillStyle = supplyColors[item.kind];
-    ctx.fillRect(item.x - 1.4, item.z - 1.4, 2.8, 2.8);
-  }
-  for (const car of sim.enemies) {
-    ctx.fillStyle = car.kind === 'boss' ? '#ffc66b' : car.kind === 'transport' ? '#c4a4f2' : '#ff847e';
-    const size = car.kind === 'boss' ? 6 : car.radius * 2;
-    ctx.fillRect(car.x - size / 2, car.z - size / 2, size, size);
-  }
-  ctx.translate(x, z);
-  ctx.rotate(-heading);
-  ctx.fillStyle = '#d9fb86';
-  ctx.beginPath();
-  ctx.moveTo(0, 4.8);
-  ctx.lineTo(-3, -3.6);
-  ctx.lineTo(0, -2.2);
-  ctx.lineTo(3, -3.6);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
 }
 
 function updateTargetMarker() {
@@ -622,7 +542,6 @@ function frame(now: number) {
   }
   syncScreen();
   updateHud(now);
-  if (!hud.hidden && now >= mapAt) { drawRadar(); mapAt = now + 76; }
   audio.update(sim);
   renderer.render(sim, dt);
   updateTargetMarker();
@@ -702,7 +621,18 @@ window.addEventListener('keydown', event => {
   if (event.code === 'Escape' || event.code === 'KeyP') {
     if (event.repeat) return;
     if (helpOpen) closeHelp();
+    else if (sim.phase === 'menu' && event.code === 'KeyP') start();
     else pause();
+    return;
+  }
+  if (sim.phase === 'menu' && (event.code === 'ArrowLeft' || event.code === 'KeyA' || event.code === 'ArrowRight' || event.code === 'KeyD')) {
+    event.preventDefault();
+    changeCar(event.code === 'ArrowLeft' || event.code === 'KeyA' ? -1 : 1);
+    return;
+  }
+  if (sim.phase === 'menu' && (event.code === 'Enter' || event.code === 'Space')) {
+    event.preventDefault();
+    if (!event.repeat) start();
     return;
   }
   if (!helpOpen && sim.phase === 'upgrade' && /^Digit[1-4]$/.test(event.code)) {
@@ -716,6 +646,21 @@ window.addEventListener('keydown', event => {
   }
 });
 window.addEventListener('keyup', event => pressed.delete(event.code));
+
+let menuSwipeStart: { x: number; y: number } | null = null;
+stage.addEventListener('pointerdown', event => {
+  if (sim.phase === 'menu' && event.pointerType === 'touch' && !(event.target as Element).closest('button')) {
+    menuSwipeStart = { x: event.clientX, y: event.clientY };
+  }
+});
+stage.addEventListener('pointerup', event => {
+  if (!menuSwipeStart) return;
+  const deltaX = event.clientX - menuSwipeStart.x;
+  const deltaY = event.clientY - menuSwipeStart.y;
+  menuSwipeStart = null;
+  if (sim.phase === 'menu' && Math.abs(deltaX) > 36 && Math.abs(deltaX) > Math.abs(deltaY) * 1.3) changeCar(deltaX < 0 ? 1 : -1, false);
+});
+stage.addEventListener('pointercancel', () => { menuSwipeStart = null; });
 
 function onBackground() {
   if (enteringFullscreen && !document.hidden) return;
@@ -740,10 +685,9 @@ app.addEventListener('click', event => {
   if (!target) return;
   if (target.dataset.upgrade) { chooseUpgrade(target.dataset.upgrade); return; }
   if (target.dataset.car && sim.phase === 'menu') {
-    sim.selectCar(target.dataset.car);
-    saveSetting('car', sim.selectedCar);
-    renderGarage();
-    element<HTMLButtonElement>(`[data-car="${sim.selectedCar}"]`).focus({ preventScroll: true });
+    const index = PLAYER_CARS.findIndex(car => car.id === sim.selectedCar);
+    const nextIndex = PLAYER_CARS.findIndex(car => car.id === target.dataset.car);
+    changeCar(nextIndex - index);
     return;
   }
   switch (target.dataset.action) {
@@ -770,16 +714,15 @@ app.addEventListener('click', event => {
       if (sim.phase === 'playing') stage.focus({ preventScroll: true });
       break;
     }
+    case 'previous-car': changeCar(-1); break;
+    case 'next-car': changeCar(1); break;
   }
 });
 
-if (!document.fullscreenEnabled) fullscreenButton.hidden = true;
+updateFullscreenButton();
 document.addEventListener('fullscreenchange', () => {
+  updateFullscreenButton();
   const fullscreen = Boolean(document.fullscreenElement);
-  const label = fullscreen ? 'Exit fullscreen' : 'Enter fullscreen';
-  fullscreenButton.innerHTML = icon(fullscreen ? 'shrink' : 'fullscreen');
-  fullscreenButton.title = label;
-  fullscreenButton.setAttribute('aria-label', label);
   if (!fullscreen && sim.phase === 'playing') pause();
 });
 audio.setMuted(loadSetting('muted') === 'true');

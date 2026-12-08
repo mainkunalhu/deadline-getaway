@@ -179,7 +179,7 @@ export class Simulation {
     this.bullets = [];
     this.events = [];
     this.wave = 1; this.waveTotal = WAVE_DEFINITIONS[0].total; this.waveKills = 0; this.waveSpawned = 0;
-    this.waveIntroTimer = 2.4;
+    this.waveIntroTimer = 1.35;
     this.kills = 0; this.score = 0; this.time = 0; this.distance = 0;
     this.fuel = 100; this.ammo = STARTING_AMMO; this.nitro = 100;
     this.damage = 18; this.speedMultiplier = this.carDefinition.speed; this.economy = 1;
@@ -230,7 +230,7 @@ export class Simulation {
     this.wave++;
     this.waveTotal = this.waveDefinition.total + Math.floor((this.wave - 1) / 5) * 3;
     this.waveKills = 0; this.waveSpawned = 0;
-    this.waveIntroTimer = 2.4;
+    this.waveIntroTimer = 1.35;
     this.spawnTimer = 1.9;
     this.bossDefeated = false; this.bossState = 'pursuit'; this.bossTimer = 4; this.bossAttack = 0;
     this.phase = 'playing';

@@ -115,6 +115,7 @@ export class GameRenderer {
   private height = 1;
   private pixelScale = 2;
   private elapsed = 0;
+  private menuCarChange = 0;
   private ray = new THREE.Raycaster();
   private plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -2.5);
   private mouse = new THREE.Vector2();
@@ -330,6 +331,8 @@ export class GameRenderer {
     return screenToDrive(screenX, screenY, this.cameraOffset);
   }
 
+  animateMenuCarChange() { this.menuCarChange = 0.48; }
+
   project(x: number, z: number, y = 3) {
     const p = new THREE.Vector3(x, y, z).project(this.camera);
     return { x: (p.x+1)*this.width/2, y: (1-p.y)*this.height/2 };
@@ -376,27 +379,41 @@ export class GameRenderer {
     const p = sim.player;
     const isMenu = sim.phase === 'menu';
     if (isMenu) {
-      // Keep the hero clear of the menu's desktop and portrait layouts.
-      if (this.width < 580 && this.width < this.height) this.focus.set(10, 0, 10);
-      else this.focus.set(-9, 0, 9);
+      this.menuCarChange = Math.max(0, this.menuCarChange - fxdt);
+      // Center a turntable-scale car shot in portraits; frame it beside the garage on desktop.
+      const portrait = this.width < this.height;
+      this.focus.set(p.x - (portrait ? 0 : 4.5), 0, p.z + (portrait ? 0 : 4.5));
+      p.heading = -Math.PI * 0.65 + Math.sin(t * 0.32) * 0.24;
+      this.cameraOffset.set(12, 17, 12);
     } else {
       this.driveTarget.set(p.x + p.vx*0.32, 0, p.z + p.vz*0.32);
       this.focus.lerp(this.driveTarget, 1 - Math.exp(-dt * 5));
+      this.cameraOffset.set(46, 64, 46);
     }
     this.shake *= Math.exp(-dt*12);
     this.lookTarget.copy(this.focus);
+    if (isMenu && this.width < this.height) this.lookTarget.y -= 2.3;
     if (!frozen) {
       this.lookTarget.x += this.rng.signed()*this.shake;
       this.lookTarget.z += this.rng.signed()*this.shake;
     }
+    const aspect = this.width / Math.max(1, this.height);
+    const frustum = isMenu ? (this.width < this.height ? 32 : 22) : (aspect < 0.8 ? 66 : 54);
+    this.camera.left = -frustum * aspect / 2;
+    this.camera.right = frustum * aspect / 2;
+    this.camera.top = frustum / 2;
+    this.camera.bottom = -frustum / 2;
+    this.camera.updateProjectionMatrix();
     this.camera.position.copy(this.lookTarget).add(this.cameraOffset);
     this.camera.lookAt(this.lookTarget);
     this.camera.updateMatrixWorld();
     const sunAngle = (this.timeOfDay.hours - 6) / 24 * Math.PI * 2;
     this.sun.position.set(this.focus.x + Math.cos(sunAngle) * 65, 38 + this.timeOfDay.daylight * 52, this.focus.z - 35);
     this.sun.target.position.copy(this.focus);
-    this.heroLight.position.set(p.x,3,p.z);
-    this.heroLight.intensity = (sim.boosting ? 45 : 20) * (1 - this.timeOfDay.daylight * 0.75);
+    this.heroLight.position.set(p.x,isMenu ? 6 : 3,p.z);
+    this.heroLight.color.setHex(isMenu ? 0xc6f564 : 0x7ddac0);
+    this.heroLight.distance = isMenu ? 52 : 10;
+    this.heroLight.intensity = isMenu ? 90 : (sim.boosting ? 45 : 20) * (1 - this.timeOfDay.daylight * 0.75);
     const forwardX = Math.sin(p.heading), forwardZ = Math.cos(p.heading);
     this.headlights.position.set(p.x + forwardX * 2.4, 1.1, p.z + forwardZ * 2.4);
     this.headlights.target.position.set(p.x + forwardX * 11, 0, p.z + forwardZ * 11);
@@ -406,7 +423,7 @@ export class GameRenderer {
       this.lampPositions.sort((a, b) => a.distanceToSquared(this.focus) - b.distanceToSquared(this.focus));
       this.streetLights.forEach((light, i) => light.position.copy(this.lampPositions[i]));
     }
-    const active = [p, ...sim.enemies];
+    const active = isMenu ? [p] : [p, ...sim.enemies];
     const ids = new Set(active.map(car => car.id));
     for (const [id, view] of this.vehicles) {
       if (!ids.has(id)) { this.disposeView(view.group); this.disposeView(view.healthGroup); this.vehicles.delete(id); }
@@ -414,8 +431,11 @@ export class GameRenderer {
     for (const car of active) {
       const view = this.vehicles.get(car.id) || this.makeVehicle(car);
       view.body.geometry = this.geometries.get(car.model)!;
-      view.group.position.set(car.x, 0.08, car.z);
-      view.group.rotation.y = car.heading;
+      const changeProgress = isMenu && this.menuCarChange > 0 ? this.menuCarChange / 0.48 : 0;
+      const transition = 1 - changeProgress;
+      view.group.position.set(car.x + changeProgress * 3.4, 0.08, car.z);
+      view.group.rotation.y = car.heading + changeProgress * 0.28;
+      view.group.scale.setScalar(isMenu ? 1.7 + Math.sin(transition * Math.PI) * 0.22 : 1);
       const motion = Math.min(1,Math.hypot(car.vx,car.vz)/25);
       view.body.rotation.x = sim.boosting && car.kind === 'hero' ? -0.025 : 0;
       view.body.position.y = Math.sin(t*22)*motion*0.018;
@@ -464,7 +484,7 @@ export class GameRenderer {
     });
     const pickupIds = new Set(sim.pickups.map(item=>item.id));
     for (const [id,view] of this.pickupViews) if (!pickupIds.has(id)) { this.disposeView(view.group); this.pickupViews.delete(id); }
-    for (const item of sim.pickups) {
+    for (const item of isMenu ? [] : sim.pickups) {
       let view = this.pickupViews.get(item.id);
       if (!view) { view = this.makePickup(item.kind); this.pickupViews.set(item.id,view); }
       view.group.position.set(item.x,0,item.z);

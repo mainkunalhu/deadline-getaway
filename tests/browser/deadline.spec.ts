@@ -6,7 +6,7 @@ const meter = async (page: Page, name: string) => parseInt(await page.locator(`[
 async function openGame(page: Page) {
   await page.goto('/');
   await expect(page.locator('.world-canvas')).toBeVisible();
-  const start = page.getByRole('button', { name: 'Start run' });
+  const start = page.getByRole('button', { name: 'Play' });
   await expect(start).toBeEnabled();
   return start;
 }

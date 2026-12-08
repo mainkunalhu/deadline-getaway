@@ -18,7 +18,7 @@ test.afterEach(({ page }) => {
 
 async function openDebug(page: Page, time = '12:00') {
   await page.goto(`/?debug=1&time=${time}`);
-  await expect(page.getByRole('button', { name: 'Start run' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Play' })).toBeEnabled();
   await page.waitForFunction(() => Boolean((window as any).__deadline));
   await page.evaluate(() => document.fonts.ready);
 }
@@ -37,7 +37,8 @@ async function expectFullViewport(page: Page) {
       canvas: { x: canvas.x, y: canvas.y, w: canvas.width, h: canvas.height },
       w: innerWidth, h: innerHeight,
       sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight,
-      footer: getComputedStyle(document.querySelector('.footer')!).display,
+      footer: document.querySelector('.footer'),
+      phase: document.querySelector('.shell')!.getAttribute('data-phase'),
       brand: getComputedStyle(document.querySelector('.brand')!).display,
     };
   });
@@ -45,8 +46,8 @@ async function expectFullViewport(page: Page) {
   expect(layout.canvas).toEqual(layout.stage);
   expect(layout.sw).toBe(layout.w);
   expect(layout.sh).toBe(layout.h);
-  expect(layout.footer).toBe('none');
-  expect(layout.brand).toBe('none');
+  expect(layout.footer).toBeNull();
+  expect(layout.brand).toBe(layout.phase === 'menu' ? 'flex' : 'none');
 }
 
 test('day and night render distinctly, clock survives pause, and coast blocks driving', async ({ page }) => {
@@ -57,10 +58,10 @@ test('day and night render distinctly, clock survives pause, and coast blocks dr
   await page.setViewportSize({ width: 1920, height: 1080 });
   await openDebug(page);
   await shot(page, 'menu-1920');
-  await page.getByRole('button', { name: 'Start run' }).click();
+  await page.getByRole('button', { name: 'Play' }).click();
   await expect(page.locator('[data-day-phase]')).toHaveText('DAY');
   await expect(page.locator('[data-clock]')).toHaveText('12:00');
-  await expect(page.locator('.wave-announcement')).toBeHidden({ timeout: 8000 });
+  await expect(page.locator('.wave-announcement')).toHaveCount(0);
   await shot(page, 'day-1920');
   const day = await page.evaluate(() => {
     const { renderer } = (window as any).__deadline;
@@ -115,7 +116,7 @@ test('clearing the first wave leads to the visible harder interceptor wave', asy
   test.setTimeout(90000);
   await page.setViewportSize({ width: 1920, height: 1080 });
   await openDebug(page, '19:00');
-  await page.getByRole('button', { name: 'Start run' }).click();
+  await page.getByRole('button', { name: 'Play' }).click();
   // Accelerate real simulation ticks; use real aiming, bullets, collisions and the upgrade loop.
   // Extra armor prevents browser speed from deciding whether this transition can be inspected.
   const result = await page.evaluate(() => {
@@ -130,13 +131,13 @@ test('clearing the first wave leads to the visible harder interceptor wave', asy
   });
   expect(result).toEqual({ phase: 'upgrade', kills: 7, total: 7 });
   await expect(page.getByRole('heading', { name: 'Upgrade your ride' })).toBeVisible();
-  await expect(page.locator('[data-wave-count]')).toHaveText('ALL UNITS CLEARED');
+  await expect(page.locator('[data-wave-count]')).toHaveText('CLEARED');
   await page.locator('[data-upgrade="gun"]').click();
   await expect(page.locator('[data-wave]')).toHaveText('02');
-  await expect(page.locator('[data-announcement-wave]')).toHaveText('WAVE 02');
-  await expect(page.locator('[data-announcement-name]')).toHaveText('INTERCEPTORS');
-  await expect(page.locator('.wave-announcement')).toBeVisible();
-  await expect(page.locator('[data-wave-count]')).toHaveText('9 / 9 UNITS REMAINING');
+  await expect(page.locator('.wave-hud strong')).toHaveText('WAVE 02');
+  await expect(page.locator('[data-wave-description]')).toContainText('INTERCEPTORS');
+  await expect(page.locator('.wave-announcement')).toHaveCount(0);
+  await expect(page.locator('[data-wave-count]')).toHaveText('9 LEFT');
   await shot(page, 'wave-02-1920');
 });
 
@@ -145,14 +146,14 @@ for (const [width, height] of [[1920, 1080], [2560, 1440], [3440, 1440], [1366, 
     await page.setViewportSize({ width, height });
     await openDebug(page, '20:41');
     await expectFullViewport(page);
-    await page.getByRole('button', { name: 'Start run' }).click();
+    await page.getByRole('button', { name: 'Play' }).click();
     await expect.poll(() => page.evaluate(() => Boolean(document.fullscreenElement))).toBe(true);
     await expectFullViewport(page);
     const controls = await page.locator('[data-action="pause"]').boundingBox();
     expect(controls).not.toBeNull();
     expect(controls!.x).toBeGreaterThanOrEqual(0);
     expect(controls!.x + controls!.width).toBeLessThanOrEqual(width);
-    await expect(page.locator('.wave-announcement')).toBeHidden({ timeout: 8000 });
+    await expect(page.locator('.wave-announcement')).toHaveCount(0);
     await shot(page, `fullscreen-${width}`);
   });
 }
@@ -162,9 +163,9 @@ test.describe('full viewport on a small phone', () => {
   test('menu and touch HUD fit without clipping or overlapping controls', async ({ page }) => {
     await openDebug(page, '12:00');
     await shot(page, 'menu-mobile-320');
-    await page.getByRole('button', { name: 'Start run' }).tap();
+    await page.getByRole('button', { name: 'Play' }).tap();
     await expectFullViewport(page);
-    await expect(page.locator('.wave-announcement')).toBeHidden({ timeout: 8000 });
+    await expect(page.locator('.wave-announcement')).toHaveCount(0);
     const layout = await page.evaluate(() => {
       const hud = document.querySelector('.hud-bottom')!.getBoundingClientRect();
       const keys = [...document.querySelectorAll('.drive-stick, .touch-key')].map(key => key.getBoundingClientRect());
